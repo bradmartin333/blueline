@@ -133,9 +133,9 @@ DATA.DAILY = [
   { id: 'streak3', desc: 'Land 3 fish in a row without losing one.',   test: c => c.streak >= 3 },
   { id: 'twospp',  desc: 'Land 2 different species today.',            test: c => c.daySpeciesCount >= 2 },
   { id: 'lowlight',desc: 'Land a fish at dawn or dusk.',               test: c => c.phaseId === 'dawn' || c.phaseId === 'dusk' },
-  { id: 'knot',    desc: 'Land a fish on a Perfect knot.',             test: c => c.perfectFlyKnot },
-  { id: 'loop',    desc: 'Land a fish on a Non-Slip Loop you tied.',   test: c => c.flyKnot === 'loop' },
-  { id: 'dropper', desc: 'Land a fish on a two-fly rig you tied by hand.', test: c => c.twoFliesByHand },
+  { id: 'knot',    desc: 'Land a fish on a Perfect knot.',             test: c => c.perfectFlyKnot, byHand: true },
+  { id: 'loop',    desc: 'Land a fish on a Non-Slip Loop you tied.',   test: c => c.flyKnot === 'loop', byHand: true },
+  { id: 'dropper', desc: 'Land a fish on a two-fly rig you tied by hand.', test: c => c.twoFliesByHand, byHand: true },
 ];
 
 // ---- Flies ----

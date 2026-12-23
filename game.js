@@ -106,6 +106,8 @@ let perfectCastStreak = 0;    // consecutive perfect casts (for the Perfectionis
 let castLuck = 1;             // bite-chance multiplier earned from the cast-timing meter (1 = none)
 
 // ---------------- knots ----------------
+// the bench needs a mouse and keyboard
+const TOUCH = window.matchMedia('(pointer: coarse)').matches;
 // every connection in the rig carries a knot. 'leader' = tippet → leader,
 // 'fly0'/'fly1' = tippet → fly, 'bend' = second fly's tippet → first hook's bend.
 const LINK_ORDER = ['leader', 'fly0', 'bend', 'fly1'];
@@ -501,6 +503,10 @@ function knotRisk(flyIdx) {
 }
 
 function knotJob(id) {
+  return Object.assign({ onFail: () => { perfectKnotStreak = 0; } }, describeKnotJob(id));
+}
+
+function describeKnotJob(id) {
   const fly = id.startsWith('fly') ? A.FLIES[tackle.slots[+id.slice(3)]] : null;
   if (fly) return { kind: 'fly', title: 'Tie on: ' + fly.name, sub: 'TIPPET → HOOK EYE · PICK A KNOT' };
   if (id === 'bend') return { kind: 'bend', title: 'Add a dropper tippet', sub: 'TIPPET → BEND OF THE FIRST HOOK' };
@@ -519,8 +525,8 @@ function runKnots() {
   const id = knotQueue.shift();
   if (!id) return;
   const done = (result) => { onTied(id, result); runKnots(); };
-  // the bench needs a mouse and keyboard — touch screens get a Good knot
-  if (window.matchMedia('(pointer: coarse)').matches) done(autoKnot(id));
+  // touch screens get a Good knot
+  if (TOUCH) done(autoKnot(id));
   else KNOTS.open(knotJob(id), done);
 }
 
@@ -545,7 +551,7 @@ function renderKnots() {
     b.textContent = 'RETIE';
     b.dataset.link = id;
     b.onclick = () => retie(id);
-    row.appendChild(b);
+    if (!TOUCH) row.appendChild(b);
     wrap.appendChild(row);
   });
 }
@@ -2062,7 +2068,10 @@ function renderLegends() {
 // =========================================================
 function dateKey(d) { d = d || new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); }
-function todayChallenge() { return A.DAILY[hashStr(dateKey()) % A.DAILY.length]; }
+function todayChallenge() {
+  const pool = TOUCH ? A.DAILY.filter(c => !c.byHand) : A.DAILY;
+  return pool[hashStr(dateKey()) % pool.length];
+}
 function ensureDailyToday() {
   const k = dateKey();
   if (journal.daily.key !== k) { journal.daily.key = k; journal.daily.done = false; saveJournal(); }
@@ -2164,7 +2173,7 @@ castReleaseBtn.onclick = () => { if (castTiming && !castTiming.resolved) release
 castMeterEl.onclick = () => { if (castTiming && !castTiming.resolved) releaseCast(); };
 stripBtn.onclick = doStrip;
 reelBtn.onclick = reelIn;
-releaseBtn.onclick = () => { toIdle(); $('reveal-size').classList.remove('hidden'); revImg.style.display = ''; };
+releaseBtn.onclick = () => { if (reveal.classList.contains('hidden')) return; toIdle(); $('reveal-size').classList.remove('hidden'); revImg.style.display = ''; };
 $('picker-scrim').onclick = closePicker;
 $('picker-close').onclick = closePicker;
 

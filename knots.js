@@ -441,7 +441,7 @@ const KNOTS = (function () {
   // ---------------- play ----------------
   function start(id) {
     const def = DEFS[id];
-    Object.assign(run, { id, def, step: 0, patience: 100, fumbled: false,
+    Object.assign(run, { id, def, step: 0, patience: 100,
       parts: buildStrands(def), yanking: null, tight: 0, target: 0, cut: [], budget: def.steps.reduce((t, s) => t + parOf(s), 0) * PAR_SLACK });
     $('knot-sub').textContent = def.name.toUpperCase();
     buildScene();
@@ -452,7 +452,7 @@ const KNOTS = (function () {
     (function tick(now) {
       if (!run || run.pane !== 'play') return;
       const dt = Math.max(0, now - last) / 1000; last = now;
-      if (!run.yanking) drain(dt / run.budget * 100);
+      if (!run.yanking && run.target < 1) drain(dt / run.budget * 100);
       if (run && run.pane === 'play') tighten(dt);
       if (run && run.pane === 'play') run.raf = requestAnimationFrame(tick);
     })(last);
@@ -675,6 +675,7 @@ const KNOTS = (function () {
   }
 
   function snap() {
+    fumble();
     run.drag = null;
     cancelAnimationFrame(run.raf);
     AUDIO.play('fail');
@@ -727,7 +728,13 @@ const KNOTS = (function () {
     ['RETRY', 'btn-cast', () => start(run.id)],
     [run.job.retie ? 'CANCEL' : 'SKIP', 'btn-ghost', skip],
   ];
+  // a slip or a snap counts against this job, however many retries it takes
+  function fumble() {
+    run.fumbled = true;
+    if (run.job.onFail) run.job.onFail();
+  }
   const failed = (head, msg) => {
+    fumble();
     cancelAnimationFrame(run.raf);
     showResult(head, msg, retryButtons(), 0);
   };
