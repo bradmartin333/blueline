@@ -105,6 +105,21 @@ let tackleWasRolled = false;  // did the dice set the current loadout? (for the 
 let perfectCastStreak = 0;    // consecutive perfect casts (for the Perfectionist badge)
 let castLuck = 1;             // bite-chance multiplier earned from the cast-timing meter (1 = none)
 
+// ---------------- knots ----------------
+// every connection in the rig carries a knot. 'leader' = tippet → leader,
+// 'fly0'/'fly1' = tippet → fly, 'bend' = second fly's tippet → first hook's bend.
+const LINK_ORDER = ['leader', 'fly0', 'bend', 'fly1'];
+const autoKnot = (id) => ({ knot: id === 'leader' ? 'surgeon' : id === 'bend' ? 'clinch' : 'improved_clinch',
+                            quality: 'good', hand: false });
+const freshKnots = () => Object.fromEntries(LINK_ORDER.map(id => [id, autoKnot(id)]));
+let links = freshKnots();
+let knotQueue = [];           // connections waiting to be tied
+let perfectKnotStreak = 0;    // hand-tied Perfects in a row, no fumbles (secret)
+
+// ?test=breakoff — the bite comes fast and the first strip breaks you off
+// (?test=knotbreak, on the bench itself, lives in knots.js)
+const FORCE_BREAKOFF = (new URLSearchParams(location.search).get('test') || '').split(',').includes('breakoff');
+
 // ---------------- persistence ----------------
 const LSK = 'bl_journal_v1';
 let journal = loadJournal();
@@ -119,6 +134,7 @@ function loadJournal() {
   if (!j.legends) j.legends = {};
   if (!j.achievements) j.achievements = {};
   if (!j.secrets) j.secrets = {};
+  if (!j.knots) j.knots = {};             // knot ids tied by hand
   if (!j.seasonsFished) j.seasonsFished = {};
   if (!j.daily) j.daily = { key: null, done: false, streak: 0, lastCompleted: null };
   A.SPECIES_ORDER.forEach(id => { if (!j.species[id]) j.species[id] = { caught: false, count: 0, best: 0 }; });
@@ -469,6 +485,92 @@ function evaluate() {
 }
 
 // =========================================================
+//  KNOTS — which links the rig uses, what they're worth, and tying them
+// =========================================================
+const twoFlies = () => A.RIGS[tackle.rigId].slots.length === 2;
+const activeLinks = () => twoFlies() ? LINK_ORDER : ['leader', 'fly0'];
+// the links under load when a fish eats fly `i`
+const chainFor = (i) => i === 1 ? LINK_ORDER : ['leader', 'fly0'];
+const isPerfect = (id) => links[id].hand && links[id].quality === 'perfect';
+// bite-chance bonus for hand-tied Perfect knots (stacks with castLuck)
+const knotLuck = () => 1 + Math.min(0.36, 0.12 * activeLinks().filter(isPerfect).length);
+// break risk multiplier: the weakest link in the chain (1 = a Good standard knot)
+function knotRisk(flyIdx) {
+  const q = { perfect: 0.75, good: 1, sloppy: 1.5 };
+  return Math.max(...chainFor(flyIdx).map(id => q[links[id].quality] * KNOTS.DEFS[links[id].knot].strength));
+}
+
+function knotJob(id) {
+  const fly = id.startsWith('fly') ? A.FLIES[tackle.slots[+id.slice(3)]] : null;
+  if (fly) return { kind: 'fly', title: 'Tie on: ' + fly.name, sub: 'TIPPET → HOOK EYE · PICK A KNOT' };
+  if (id === 'bend') return { kind: 'bend', title: 'Add a dropper tippet', sub: 'TIPPET → BEND OF THE FIRST HOOK' };
+  return { kind: 'leader', title: 'Add fresh tippet', sub: 'TIPPET → LEADER · PICK A KNOT' };
+}
+
+function queueKnots(ids) {
+  knotQueue = LINK_ORDER.filter(id => knotQueue.includes(id) || ids.includes(id));
+  runKnots();
+}
+
+function runKnots() {
+  if (KNOTS.isOpen()) return;
+  // a rig change can drop the second fly before its knots were tied
+  knotQueue = knotQueue.filter(id => activeLinks().includes(id));
+  const id = knotQueue.shift();
+  if (!id) return;
+  const done = (result) => { onTied(id, result); runKnots(); };
+  // the bench needs a mouse and keyboard — touch screens get a Good knot
+  if (window.matchMedia('(pointer: coarse)').matches) done(autoKnot(id));
+  else KNOTS.open(knotJob(id), done);
+}
+
+// swap out a knot on purpose; cancelling keeps the old one
+function retie(id) {
+  if (tackleLocked()) return;
+  KNOTS.open(Object.assign(knotJob(id), { title: 'Retie: ' + linkName(id), retie: true }),
+    (result) => { if (result) onTied(id, result); });
+}
+
+const linkName = (id) => id === 'leader' ? 'Leader → tippet' : id === 'bend' ? 'Dropper off the bend'
+  : A.FLIES[tackle.slots[+id.slice(3)]].name;
+
+// every knot in the rig, each with its own RETIE button
+function renderKnots() {
+  const wrap = $('knot-list'); wrap.innerHTML = '';
+  activeLinks().forEach(id => {
+    const row = document.createElement('div');
+    row.className = 'knot-row';
+    row.innerHTML = `<span><b>${linkName(id)}</b>${KNOTS.DEFS[links[id].knot].name} · ${links[id].quality}</span>`;
+    const b = document.createElement('button');
+    b.textContent = 'RETIE';
+    b.dataset.link = id;
+    b.onclick = () => retie(id);
+    row.appendChild(b);
+    wrap.appendChild(row);
+  });
+}
+
+function onTied(id, result) {
+  links[id] = result;
+  const perfect = result.hand && result.quality === 'perfect';
+  perfectKnotStreak = perfect && !result.fumbled ? perfectKnotStreak + 1 : 0;
+  if (result.hand) {
+    journal.knots[result.knot] = true;
+    checkAchievements({ journal, knot: result });
+    if (perfectKnotStreak >= 3) unlockSecret('surgeon');
+    renderJournal();
+  }
+  renderMatch();
+}
+
+// a break-off takes the fly with it; the next idle moment opens the bench
+function breakOff(flyIdx) {
+  const lost = flyIdx === 1 ? ['bend', 'fly1'] : activeLinks();
+  lost.forEach(id => links[id] = autoKnot(id));
+  knotQueue = lost.slice();
+}
+
+// =========================================================
 //  RENDER — report + match panels
 // =========================================================
 function renderReport() {
@@ -500,6 +602,12 @@ function renderMatch() {
     bars.appendChild(s);
   }
   $('match-note').textContent = e.note;
+  const sloppy = activeLinks().some(id => links[id].quality === 'sloppy');
+  const luck = knotLuck();
+  const knotEl = $('match-knot');
+  knotEl.textContent = [luck > 1 ? `🪢 KNOT LUCK ×${luck.toFixed(2)}` : '', sloppy ? '⚠ SLOPPY KNOT — may break off' : ''].filter(Boolean).join(' · ');
+  knotEl.classList.toggle('warn', sloppy);
+  knotEl.classList.toggle('hidden', !knotEl.textContent);
   // reflect match on each fly slot dot
   renderSlots();
 }
@@ -559,6 +667,14 @@ function setRig(id) {
   AUDIO.play('strip');
   updateFlyMarker();              // indicator / dry fly / foam depends on the rig
   renderRigs(); renderSlots(); renderMatch();
+  // one knot per changed fly; a new (or re-anchored) dropper needs its tippet too
+  const changed = newSlots.map((f, i) => f !== old[i]);
+  const ids = changed[0] ? ['fly0'] : [];
+  if (newSlots.length === 2) {
+    if (changed[0] || old.length < 2) ids.push('bend', 'fly1');
+    else if (changed[1]) ids.push('fly1');
+  }
+  queueKnots(ids);
 }
 
 function renderSlots() {
@@ -589,6 +705,7 @@ function renderSlots() {
     b.onclick = () => { if (tackleLocked()) return; openPicker(i, slot); };
     wrap.appendChild(b);
   });
+  renderKnots();
 }
 
 // ---- fly picker popover ----
@@ -607,7 +724,12 @@ function openPicker(i, slot) {
       <span class="bf-hatch ${matches ? 'match' : 'nomatch'}">${matches ? '✓ MATCH' : f.tag.split(' · ')[0]}</span></div>
       <div class="bf-tag">${f.tag} · hook #${f.hook}</div>
       <div class="bf-note">${f.note}</div>`;
-    b.onclick = () => { tackle.slots[i] = id; tackleWasRolled = false; AUDIO.play('mend'); closePicker(); renderSlots(); renderMatch(); };
+    b.onclick = () => {
+      const changed = tackle.slots[i] !== id;
+      tackle.slots[i] = id; tackleWasRolled = false; AUDIO.play('mend'); closePicker(); renderSlots(); renderMatch();
+      // swapping the first of two flies means re-rigging the dropper off its bend
+      if (changed) queueKnots(i === 0 && twoFlies() ? ['fly0', 'bend', 'fly1'] : ['fly' + i]);
+    };
     body.appendChild(b);
   });
   $('fly-picker').classList.add('open');
@@ -648,6 +770,7 @@ async function randomizeTackle() {
   // flies to fit the freshly-rolled rig's slots, biased to the hatch
   tackle.slots = A.RIGS[rigId].slots.map(slot => rollFlyForSlot(slot));
 
+  links = freshKnots();           // the dice tie their own Good knots
   tackleWasRolled = true;
   updateLineColor(); updateFlyMarker();
   renderRods(); renderRigs(); renderSlots(); renderMatch();
@@ -749,6 +872,7 @@ function toIdle() {
   setControls({ cast: true });
   renderMatch();
   syncTackleLock();
+  runKnots();                     // anything lost in a break-off gets re-tied now
 }
 
 function startCast() {
@@ -1023,7 +1147,9 @@ function startDriftLoop() {
     // --- drift quality decay ---
     const rig = A.RIGS[tackle.rigId];
     const water = A.WATER[cond.waterId];
-    const decayRate = rig.driftDecay * 9 / water.dragHide;   // %/sec
+    // a loop knot lets the fly swing free, so it drags more slowly
+    const loopK = activeLinks().some(id => links[id].knot === 'loop') ? 0.88 : 1;
+    const decayRate = rig.driftDecay * 9 * loopK / water.dragHide;   // %/sec
     driftQuality = Math.max(0, driftQuality - decayRate * dt);
     updateDriftHud();
 
@@ -1068,10 +1194,10 @@ function rollBite(now) {
   // is 1 on a good-edge release, climbs toward ~1.9 for a dead-center "perfect"
   // cast, and drops below 1 on a blown cast.
   const BASE = 0.078;
-  let p = BASE * e.biteMul * driftFactor * pity * dragFree * castLuck;
+  let p = BASE * e.biteMul * driftFactor * pity * dragFree * castLuck * knotLuck();
   if (driftProgress > 0.9) p *= 0.3;  // lure has drifted out of the zone — fish rarely chase it
   p = Math.min(0.45, p);
-  if (Math.random() < p) {
+  if (FORCE_BREAKOFF || Math.random() < p) {
     triggerBite(e);
   } else {
     pity = Math.min(2.1, pity + 0.09);   // pity timer — not flat coinflips
@@ -1401,6 +1527,7 @@ function runIndicator() {
 function doStrip() {
   if (state !== ST.FIGHT) return;
   AUDIO.play('strip');
+  if (FORCE_BREAKOFF) { loseFish(true, true); return; }
   // strip frame flash
   const inZone = fight.pos >= fight.zoneL && fight.pos <= fight.zoneL + fight.zoneW;
   if (inZone) {
@@ -1410,9 +1537,12 @@ function doStrip() {
     placeZone();
   } else {
     // slack — chance the fish throws the hook
-    const throwChance = 0.18 + fight.tippetRisk * 0.5;
+    const risk = knotRisk(bite.flyIdx || 0);
+    const throwChance = (0.18 + fight.tippetRisk * 0.5) * risk;
     if (Math.random() < throwChance) {
-      loseFish(bite.legend || (bite.trophy && bite.speciesId === 'brown' && Math.random() < 0.5));
+      // a weak knot turns some lost fish into break-offs
+      const knotFailed = Math.random() < risk - 1;
+      loseFish(knotFailed || bite.legend || (bite.trophy && bite.speciesId === 'brown' && Math.random() < 0.5), knotFailed);
       return;
     }
     fight.got = Math.max(0, fight.got - 1);
@@ -1478,6 +1608,10 @@ function landFish() {
     streak: catchStreak, slamDay, daySpeciesCount: Object.keys(daySpecies).length,
     dryEat: !!lead && lead.cat !== 'nymph',
     diceRolled: tackleWasRolled, perfectCastStreak,
+    flyKnot: links['fly' + (bite.flyIdx || 0)].hand ? links['fly' + (bite.flyIdx || 0)].knot : null,
+    perfectFlyKnot: isPerfect('fly' + (bite.flyIdx || 0)),
+    perfectChain: chainFor(bite.flyIdx || 0).every(isPerfect),
+    twoFliesByHand: twoFlies() && ['fly0', 'bend', 'fly1'].every(id => links[id].hand),
   };
   checkAchievements(ctx);
   checkDaily(ctx);
@@ -1503,7 +1637,7 @@ function landFish() {
   pity = 0.7;   // just caught → reset the pity timer
 }
 
-function loseFish(dramatic) {
+function loseFish(dramatic, knotFailed) {
   clearTimeout(fightTimeout);
   if (fight) cancelAnimationFrame(fight.raf);
   state = ST.REVEAL;
@@ -1514,11 +1648,14 @@ function loseFish(dramatic) {
   saveJournal();
   AUDIO.play('fail');
   if (dramatic) {
+    breakOff(bite.flyIdx || 0);
     // the big one bulldogs and breaks you off — a beat of drama before the verdict
     fg.classList.add('shake');
     setTimeout(() => {
       fg.classList.remove('shake');
-      showLost('It bulldogged for the logjam and broke you off.', 'SNAP!');
+      showLost(knotFailed ? 'Your knot gave way. The fish kept the fly.'
+        : 'It bulldogged for the logjam and broke you off.', 'SNAP!');
+      releaseBtn.textContent = 'TIE ON';
     }, 1300);
   } else {
     showLost('The hook pulled free. That\'s fishing.', 'LOST IT');
@@ -2044,7 +2181,7 @@ if (resetJournalBtn) resetJournalBtn.onclick = () => {
   localStorage.removeItem(LSK);
   journal = loadJournal();
   journal.seasonsFished[SEASON_ID] = true;
-  catchStreak = 0; daySpecies = {}; perfectCastStreak = 0;
+  catchStreak = 0; daySpecies = {}; perfectCastStreak = 0; perfectKnotStreak = 0;
   saveJournal();
   renderJournal();
   AUDIO.play('strip');

@@ -147,6 +147,7 @@
           </div>
           <div class="m-bars" id="match-bars"></div>
           <div class="m-note" id="match-note">Set up your rig to read the water.</div>
+          <div class="m-knot hidden" id="match-knot"></div>
         </div>
 
         <details class="sec" id="sec-rod">
@@ -162,6 +163,7 @@
         <details class="sec" id="sec-flies">
           <summary class="sec-label">FLIES</summary>
           <div id="slot-list"></div>
+          <div id="knot-list"></div>
         </details>
       </div>
 
@@ -189,6 +191,25 @@
         </svg></a></div>
   </aside>
 
+  <!-- ===================== KNOT BENCH ===================== -->
+  <div id="knot" class="hidden">
+    <div class="knot-sheet">
+      <div class="knot-head">
+        <div><div class="t" id="knot-title"></div><div class="s" id="knot-sub"></div></div>
+        <button class="btn" id="knot-skip">SKIP · TIE A GOOD KNOT</button>
+      </div>
+      <div id="knot-choose"></div>
+      <div id="knot-play" class="hidden">
+        <div id="knot-patience" class="k-bar"><span class="k-zone-good"></span><span class="k-zone-perfect"></span><div id="knot-patience-fill"></div></div>
+        <div id="knot-info">
+          <div id="knot-step"></div>
+          <div id="knot-result" class="hidden"></div>
+        </div>
+        <svg id="knot-svg" viewBox="0 0 800 450"></svg>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== FLY PICKER ===================== -->
   <div id="fly-picker">
     <div class="scrim" id="picker-scrim"></div>
@@ -208,6 +229,7 @@
 
 <script src="data.js"></script>
 <script src="audio.js"></script>
+<script src="knots.js"></script>
 <script src="game.js"></script>
 <script data-goatcounter="https://bradmartin333.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>

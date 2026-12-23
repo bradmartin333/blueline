@@ -133,6 +133,9 @@ DATA.DAILY = [
   { id: 'streak3', desc: 'Land 3 fish in a row without losing one.',   test: c => c.streak >= 3 },
   { id: 'twospp',  desc: 'Land 2 different species today.',            test: c => c.daySpeciesCount >= 2 },
   { id: 'lowlight',desc: 'Land a fish at dawn or dusk.',               test: c => c.phaseId === 'dawn' || c.phaseId === 'dusk' },
+  { id: 'knot',    desc: 'Land a fish on a Perfect knot.',             test: c => c.perfectFlyKnot },
+  { id: 'loop',    desc: 'Land a fish on a Non-Slip Loop you tied.',   test: c => c.flyKnot === 'loop' },
+  { id: 'dropper', desc: 'Land a fish on a two-fly rig you tied by hand.', test: c => c.twoFliesByHand },
 ];
 
 // ---- Flies ----
@@ -326,17 +329,29 @@ DATA.ACHIEVEMENTS = [
     test: c => !!c.diceRolled },
   { id: 'perfectcast',icon: '✨', name: 'Perfectionist',   desc: 'Land a fish after 3 perfect casts in a row.',
     test: c => (c.perfectCastStreak || 0) >= 3 },
+  { id: 'firstknot', icon: '🪢', name: 'First Knot',       desc: 'Tie a knot by hand.',
+    test: c => !!c.knot },
+  { id: 'greenthumb',icon: '👍', name: 'Green Thumb',      desc: 'Tie a Perfect knot.',
+    test: c => !!c.knot && c.knot.quality === 'perfect' },
+  { id: 'blood',     icon: '🩸', name: 'Blood Brother',    desc: 'Tie a Perfect Blood Knot.',
+    test: c => !!c.knot && c.knot.knot === 'blood' && c.knot.quality === 'perfect' },
+  { id: 'collector', icon: '🧶', name: 'Knot Collector',   desc: 'Tie all six knots by hand.',
+    test: c => Object.keys(c.journal.knots || {}).length >= 6 },
+  { id: 'heldfast',  icon: '⚓', name: 'Held Fast',        desc: 'Land a trophy with every knot Perfect.',
+    test: c => c.trophy && c.perfectChain },
 ];
 
 // ---- Secrets ----
-// A different beast from achievements: these aren't earned by fishing *well* —
-// they're stumbled into by doing something daft. No hints are shown; each stays
+// A different beast from achievements: most are stumbled into by doing something
+// daft, one by quiet mastery. No hints are shown; each stays
 // hidden behind ??? until tripped, then unlocked for good in journal.secrets.
 DATA.SECRETS = [
   { id: 'automend', icon: '🤖', name: 'Automend™ Engaged',
     blurb: 'You held M, waiting for the river to mend itself. It will not. A real mend is one honest press at a time — but full marks for ambition.'},
   { id: 'mendmash', icon: '🥁', name: 'Cool Your Jets',
     blurb: 'Steady now... the fish can smell your impatience.'},
+  { id: 'surgeon', icon: '🩺', name: "Surgeon's Hands",
+    blurb: 'Three Perfect knots running without a single fumble. Scrub in.'},
 ];
 
 

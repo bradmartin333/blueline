@@ -464,7 +464,8 @@ button { font-family: var(--font-display); cursor: pointer; }
 #tackle.locked #randomize-btn,
 #tackle.locked #rod-list,
 #tackle.locked #rig-list,
-#tackle.locked #slot-list {
+#tackle.locked #slot-list,
+#tackle.locked #knot-list {
   opacity: 0.45;
   pointer-events: none;
   filter: grayscale(0.4);
@@ -894,3 +895,64 @@ details.sec > summary.sec-label:hover { color: var(--ink); }
 @media (max-width: 768px) {
   #cast-timing { bottom: 30px; }
 }
+
+/* ---------------- Knot bench (tying minigame) ---------------- */
+#match .m-knot { font-family: var(--font-mono); font-size: 11px; font-weight: 700; margin-top: 6px; color: var(--line-d); }
+#match .m-knot.warn { color: var(--bad); }
+
+#knot { position: absolute; inset: 0; z-index: 90; display: flex; background: rgba(13,11,7,0.85); user-select: none; }
+.knot-sheet { margin: auto; width: min(760px, 94vw); max-height: 96vh; overflow-y: auto;
+  background: var(--paper); border: 3px solid var(--ink); border-radius: 8px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); }
+.knot-head { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  background: var(--ink); color: var(--paper); padding: 12px 16px; border-bottom: 3px solid var(--olive); }
+.knot-head .t { font-family: var(--font-display); font-weight: 800; font-size: 19px; }
+.knot-head .s { font-family: var(--font-mono); font-size: 11px; color: var(--line); letter-spacing: 0.08em; }
+#knot-choose, #knot-play { padding: 14px 16px; }
+#knot-list { margin-top: 4px; }
+.knot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0;
+  border-bottom: 1px dashed rgba(33,29,20,0.22); font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+.knot-row b { display: block; font-family: var(--font-display); font-size: 13px; color: var(--ink); }
+.knot-row button { background: var(--paper-2); border: 2px solid rgba(33,29,20,0.2); border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 11px; }
+.knot-row button:hover { border-color: var(--ink-soft); }
+#knot-play { display: flex; flex-direction: column; gap: 8px; }
+/* patience / score bar */
+.k-bar { position: relative; flex: 0 0 auto; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(33,29,20,0.14); }
+#knot-patience-fill, .k-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); }
+#knot-info #knot-step { font-family: var(--font-display); font-weight: 700; font-size: 15px; }
+#knot-svg { width: 100%; max-height: 52vh; border-radius: 6px; cursor: none; touch-action: none;
+  background: #2b414a; }
+#knot-svg path, #knot-svg polyline, #knot-svg circle { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#knot-svg .k-hook { stroke: #cdd3d6; stroke-width: 9; }
+#knot-svg .k-casing { stroke: #2b414a; stroke-width: 9; stroke-linecap: butt; }
+#knot-svg .k-line { stroke-width: 4; }
+#knot-svg .k-guide { stroke: rgba(255,255,255,0.45); stroke-width: 2; stroke-dasharray: 3 9; }
+#knot-svg.done { cursor: default; }
+#knot-svg .k-spark { stroke: #fff; stroke-width: 3; }
+#knot-svg .k-track { stroke: rgba(255,255,255,0.14); stroke-width: 14; }
+#knot-svg .k-pulled { stroke: #6fc3ff; stroke-width: 14; }
+#knot-svg .k-handle { fill: var(--paper); stroke: var(--ink); stroke-width: 3; }
+.k-arrows { fill: var(--ink); font: 800 24px var(--font-display); text-anchor: middle; dominant-baseline: central; }
+.k-yank { cursor: pointer; }
+.k-yank-base { fill: #14110b; }
+.k-yank-cap { transform: translateY(-6px); transition: transform 0.08s; }
+.k-yank:hover .k-yank-dome { fill: #d96636; }
+.k-yank.down .k-yank-cap { transform: translateY(8px); }
+.k-yank-dome { fill: var(--rust); stroke: #ffd9c4; stroke-width: 3; }
+.k-yank-text { fill: #fff; font: 800 24px var(--font-display); letter-spacing: 0.06em; text-anchor: middle; dominant-baseline: central; }
+#knot-svg .k-wet { stroke: #6fc3ff; stroke-width: 6; }
+#knot-svg .k-grab { stroke: #fff; stroke-width: 2; stroke-dasharray: 6 6; }
+.k-label { fill: #fff; font: 14px var(--font-mono); text-anchor: middle; }
+.k-cursor { font-size: 34px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+/* one fixed-height strip: the instruction while tying, the verdict afterwards */
+#knot-info { flex: 0 0 auto; height: 52px; display: flex; align-items: center; }
+#knot-result { width: 100%; display: flex; align-items: center; gap: 14px; }
+.k-head { font-family: var(--font-display); font-weight: 800; font-size: 26px; color: var(--ink); }
+.k-msg { font-family: var(--font-mono); font-size: 14px; }
+.k-actions { display: flex; gap: 10px; align-items: center; margin-left: auto; padding-bottom: 4px; }
+#knot-result .btn { min-width: 0; font-size: 16px; padding: 10px 22px; }
+/* the rule list is as tall as the bench, so picking a knot doesn't resize the dialog */
+#knot-choose { min-height: calc(104px + min(52vh, (min(760px, 94vw) - 38px) * 0.5625)); }
+#knot-result .btn-ghost { min-width: 0; }
+#knot-skip { flex: 0 0 auto; min-width: 0; font-size: 15px; padding: 11px 18px;
+  background: var(--gold); border-color: #8a6620; color: var(--ink); box-shadow: 0 4px 0 #8a6620; }
+#knot-skip:hover { background: #d8a838; }
