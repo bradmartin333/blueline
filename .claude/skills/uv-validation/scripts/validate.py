@@ -30,7 +30,7 @@ from pathlib import Path
 
 # repo root = three levels up from .claude/skills/uv-validation/scripts/
 REPO = Path(__file__).resolve().parents[4]
-JS_FILES = ["data.js", "game.js"]
+JS_FILES = ["data.js", "knots.js", "game.js"]
 
 
 def syntax_check() -> bool:

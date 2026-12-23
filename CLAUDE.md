@@ -55,6 +55,9 @@ build step, no bundler, no package manager. Open `index.html` to run it.
 
 - `data.js` — static game data (seasons, hatches, flies, rigs, rods, species).
 - `game.js` — engine: state machine, conditions, drift/fight loops, rendering.
+- `knots.js` — knot data and the knot-tying minigame (mouse + keyboard). Test links:
+  `?test=breakoff` (quick bite, first strip breaks off), `?test=knotbreak` (every
+  test pull snaps); combine with a comma.
 - `audio.js` — sound.
 - `index.html` / `style.css` — markup and styling.
 - `assets/seasons/<id>/` — per-season backgrounds (`cast.webp`, `drift_*.webp`);
