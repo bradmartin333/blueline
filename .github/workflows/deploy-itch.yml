@@ -20,7 +20,7 @@ jobs:
       - name: Stage game files
         run: |
           mkdir -p build
-          cp index.html style.css data.js game.js audio.js build/
+          cp index.html style.css data.js game.js knots.js audio.js build/
           cp -r assets build/
 
       - name: Install butler
