@@ -43,6 +43,9 @@ automatically by Claude Code when working in this repo.
   features (orphaned vars/functions/CSS/DOM + dangling references) and stray
   verification artifacts (screenshots, temp scripts, logs, servers), so
   `git status` shows only intended changes. Reach for it at the end of a task.
+- **itch-description** — regenerate `itch-description.html` (an HTML fragment of
+  `README.md`) to paste into the itch.io page description. itch.io is not synced
+  automatically; run with `uv run`.
 - **skill-gardener** — keep `.claude/skills/` healthy as development continues:
   fold fresh learnings into existing skills, fix stale examples, prune obsolete
   skills, and propose new skills when a repeatable pattern emerges. Run it
