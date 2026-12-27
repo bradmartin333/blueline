@@ -1,7 +1,8 @@
 // ============================================================
 //  KNOTS — knot data + the tying minigame (mouse + keyboard)
 //  KNOTS.open(job, done) shows the bench; done() receives
-//  { knot, quality: 'perfect'|'good'|'sloppy', hand, fumbled }.
+//  { knot, quality: 'perfect'|'good'|'sloppy', hand, fumbled },
+//  or null if the player keeps the current knot.
 // ============================================================
 
 const KNOTS = (function () {
@@ -21,7 +22,8 @@ const KNOTS = (function () {
   const wet = () => ({ type: 'wet', tool: 'saliva', text: 'Wet the knot: hold the mouse and rub it.' });
   const cinch = () => ({ type: 'cinch', tool: 'hand', text: 'Cinch it: pull the handle all the way to the left.' });
   const test = () => ({ type: 'test', tool: 'hand', text: 'Test it: smash the button and see if it holds.' });
-  const trim = (tag, text) => ({ type: 'trim', tool: 'nippers', text: text || 'Trim the tag end.', tag });
+  // one step for every tag end, snipped in any order
+  const trim = (text) => ({ type: 'trim', tool: 'nippers', text: text || 'Trim the tag end.' });
 
   // standing: the lines already there. tight: where the knot ends up once cinched.
   const EYE = { from: [428,225], to: [428,225], s: 0.4 };
@@ -36,7 +38,7 @@ const KNOTS = (function () {
         wrap('Circle to wrap the end around the standing line 5 times.', 375, -1, 225, 28, 1, 5, Y),
         thread('Bring the end back through the small loop by the eye.', [[245,253],[295,300],[392,298],[416,235],[408,175]], Y),
         thread('Now tuck it back down through the big loop.', [[408,175],[368,166],[337,232],[335,345]], Y),
-        wet(), cinch(), test(), trim(0),
+        wet(), cinch(), test(), trim(),
       ],
     }),
     davy: eyeKnot(350, {
@@ -45,7 +47,7 @@ const KNOTS = (function () {
         thread('Take the end through the hook eye and back.', [[350,225],[440,225],[472,238],[440,253],[375,253]], Y),
         wrap('Circle once around the standing line.', 375, -1, 225, 28, 1, 1, Y, { pitch: 34 }),
         thread('Tuck the end up through the loop by the eye.', [[341,253],[370,308],[412,285],[412,200],[385,155]], Y),
-        wet(), cinch(), test(), trim(0),
+        wet(), cinch(), test(), trim(),
       ],
     }),
     loop: eyeKnot(175, {
@@ -58,7 +60,7 @@ const KNOTS = (function () {
         thread('Bring the end back through the overhand knot.', [[370,288],[312,272],[272,236],[245,251],[215,253]], Y),
         wrap('Circle to wrap the standing line 4 times.', 215, -1, 225, 28, 1, 4, Y, { pitch: 24 }),
         thread('Feed the end back through the overhand knot.', [[119,253],[180,315],[272,300],[266,225],[250,145]], Y),
-        wet(), cinch(), test(), trim(0),
+        wet(), cinch(), test(), trim(),
       ],
     }),
     clinch: {
@@ -69,7 +71,7 @@ const KNOTS = (function () {
         thread('Take the new tippet around the hook bend and back.', [[500,350],[620,348],[678,295],[645,255],[605,290],[560,324]], O),
         wrap('Circle to wrap the end around the tippet 5 times.', 560, -1, 350, 26, -1, 5, O),
         thread('Pass the end through the loop at the bend.', [[430,324],[500,278],[580,285],[608,335],[615,400]], O),
-        wet(), cinch(), test(), trim(0),
+        wet(), cinch(), test(), trim(),
       ],
     },
     surgeon: {
@@ -81,7 +83,7 @@ const KNOTS = (function () {
         thread('Fold both strands over into a loop.', [[500,227],[505,165],[420,132],[340,150],[312,215],[325,258],[355,264]], Y, true),
         wrap('Circle to take both ends through the loop, then around through it again.', 355, 1, 227, 37, 1, 2, Y, { pitch: 38, double: true }),
         thread('Lead both ends out of the knot.', [[431,264],[466,290],[508,278],[545,245]], Y, true),
-        wet(), cinch(), test(), trim(0, 'Trim the first tag.'), trim(1, 'Trim the second tag.'),
+        wet(), cinch(), test(), trim('Trim both tag ends.'),
       ],
     },
     blood: {
@@ -93,7 +95,7 @@ const KNOTS = (function () {
         thread('Bring that end back into the middle gap.', [[550,253],[490,295],[420,262],[398,188]], Y),
         wrap('Now wrap the tippet end around the leader 5 times.', 380, -1, 225, 28, -1, 5, O, { lead: true }),
         thread('Send that end through the same gap, the other way.', [[250,197],[312,148],[392,190],[402,265],[410,302]], O),
-        wet(), cinch(), test(), trim(0, 'Trim the upper tag.'), trim(1, 'Trim the lower tag.'),
+        wet(), cinch(), test(), trim('Trim both tag ends.'),
       ],
     },
   };
@@ -161,8 +163,8 @@ const KNOTS = (function () {
   const PERFECT_AT = 70, GOOD_AT = 35;           // patience left, in %
   const PAR_SLACK = 3.6;                         // budget = par time × this
   const PENALTY = { miss: 3 };
-  const parOf = (s) => s.type === 'thread' ? 2.5 : s.type === 'wrap' ? s.turns * 0.8
-    : s.type === 'trim' ? 1.2 : 2;
+  const parOf = (s, def) => s.type === 'thread' ? 2.5 : s.type === 'wrap' ? s.turns * 0.8
+    : s.type === 'trim' ? 1.2 * def.final.tags.length : 2;
   const BREAK_ODDS = { perfect: 0.02, good: 0.08, sloppy: 0.35 };   // on the test pull
   const grade = (left) => left >= PERFECT_AT ? 'perfect' : left >= GOOD_AT ? 'good' : 'sloppy';
   // ?test=knotbreak makes every test pull fail
@@ -398,12 +400,10 @@ const KNOTS = (function () {
     run.pane = name;
   }
 
-  // job.retie: an existing knot is being replaced, so backing out changes nothing
   function open(job, done) {
     if (document.activeElement) document.activeElement.blur();
     run = { job, done, fumbled: false };
     $('knot-title').textContent = job.title;
-    $('knot-skip').textContent = job.retie ? 'KEEP CURRENT KNOT' : 'SKIP · TIE A GOOD KNOT';
     $('knot').classList.remove('hidden');
     renderChoices();
   }
@@ -416,11 +416,8 @@ const KNOTS = (function () {
     done(result);
   }
 
-  // Skip ties a Good knot — never counts as hand-tied
-  function skip() {
-    finish(run.job.retie ? null
-      : { knot: run.id || CHOICES[run.job.kind][0], quality: 'good', hand: false, fumbled: run.fumbled });
-  }
+  // backing out changes nothing
+  const keep = () => finish(null);
 
   function renderChoices() {
     $('knot-sub').textContent = run.job.sub;
@@ -442,7 +439,7 @@ const KNOTS = (function () {
   function start(id) {
     const def = DEFS[id];
     Object.assign(run, { id, def, step: 0, patience: 100,
-      parts: buildStrands(def), yanking: null, tight: 0, target: 0, cut: [], budget: def.steps.reduce((t, s) => t + parOf(s), 0) * PAR_SLACK });
+      parts: buildStrands(def), yanking: null, tight: 0, target: 0, cut: [], budget: def.steps.reduce((t, s) => t + parOf(s, def), 0) * PAR_SLACK });
     $('knot-sub').textContent = def.name.toUpperCase();
     buildScene();
     showPane('play');
@@ -543,7 +540,7 @@ const KNOTS = (function () {
     } else if (s.type === 'wrap') {
       el('circle', { cx: s.center[0], cy: s.center[1], r: 75, class: 'k-guide' }, g);
     } else if (s.type === 'trim') {
-      ring(run.def.final.tags[s.tag][3], 14);
+      run.tagRings = run.def.final.tags.map(tag => ring(tag[3], 14));
     } else if (s.type === 'test') {
       // a big arcade button
       const btn = el('g', { class: 'k-yank' }, g);
@@ -598,10 +595,14 @@ const KNOTS = (function () {
     const s = run.def.steps[run.step], p = point(ev);
     $('knot-svg').setPointerCapture(ev.pointerId);
     if (s.type === 'trim') {
-      if (dist(p, run.def.final.tags[s.tag][3]) > 24) return mistake('miss');
-      run.cut[s.tag] = true;
+      const tags = run.def.final.tags;
+      const hit = tags.findIndex((tag, i) => !run.cut[i] && dist(p, tag[3]) <= 24);
+      if (hit < 0) return mistake('miss');
+      run.cut[hit] = true;
+      run.tagRings[hit].remove();
       render();
-      nextStep();
+      if (tags.every((_, i) => run.cut[i])) nextStep();
+      else AUDIO.play('mend');
     } else if (s.type === 'thread') {
       // grab the working end wherever it got to
       if (dist(p, run.part.pts[run.part.upto]) > 40) return mistake('miss');
@@ -726,7 +727,7 @@ const KNOTS = (function () {
 
   const retryButtons = () => [
     ['RETRY', 'btn-cast', () => start(run.id)],
-    [run.job.retie ? 'CANCEL' : 'SKIP', 'btn-ghost', skip],
+    ['CANCEL', 'btn-ghost', keep],
   ];
   // a slip or a snap counts against this job, however many retries it takes
   function fumble() {
@@ -752,7 +753,7 @@ const KNOTS = (function () {
     if (run.pane === 'result') {
       if (['Escape', 'Enter', 'Space'].includes(ev.code))
         $('knot-result').querySelector(ev.code === 'Escape' ? 'button:last-child' : 'button').click();
-    } else if (ev.code === 'Escape') skip();
+    } else if (ev.code === 'Escape') keep();
     else if (run.pane === 'choose' && n != null && CHOICES[run.job.kind][n]) start(CHOICES[run.job.kind][n]);
   }, true);
 
@@ -761,7 +762,7 @@ const KNOTS = (function () {
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointerup', onUp);
   svg.addEventListener('pointercancel', onUp);
-  $('knot-skip').onclick = skip;
+  $('knot-skip').onclick = keep;
 
   return { DEFS, CHOICES, open, isOpen: () => !!run };
 })();

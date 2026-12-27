@@ -58,7 +58,7 @@
 
     <!-- control buttons -->
     <div id="controls">
-      <button id="cast-btn" class="btn btn-cast">CAST</button>
+      <button id="cast-btn" class="btn btn-cast" disabled>LOADING…</button>
       <button id="mend-btn" class="btn btn-mend hidden">MEND</button>
       <button id="set-btn" class="btn btn-set hidden">SET</button>
       <button id="reel-in-btn" class="btn btn-ghost hidden">RESET</button>
@@ -119,10 +119,6 @@
             <div class="season-ticks">
               <span>Spring</span><span>Summer</span><span>Autumn</span><span>Winter</span>
             </div>
-            <div class="season-cur">
-              <span class="season-name" id="season-name">Spring</span>
-              <span class="season-blurb" id="season-blurb"></span>
-            </div>
           </div>
         </div>
 
@@ -136,7 +132,6 @@
             <div class="rep-cell"><div class="k">WATER</div><div class="v" id="rep-water">Gin Clear</div></div>
             <div class="rep-cell"><div class="k">FEEDING</div><div class="v" id="rep-feed">Mixed</div></div>
           </div>
-          <div class="rep-blurb" id="rep-blurb">—</div>
         </div>
 
         <div id="match">
@@ -149,6 +144,13 @@
           <div class="m-note" id="match-note">Set up your rig to read the water.</div>
           <div class="m-knot hidden" id="match-knot"></div>
         </div>
+
+        <details class="sec" id="sec-knots">
+          <summary class="sec-label">KNOTS
+            <span id="knot-meter"><span id="knot-meter-bar"></span><span id="knot-meter-count"></span></span>
+          </summary>
+          <div id="knot-list"></div>
+        </details>
 
         <details class="sec" id="sec-rod">
           <summary class="sec-label">ROD &amp; ACTION</summary>
@@ -163,7 +165,6 @@
         <details class="sec" id="sec-flies">
           <summary class="sec-label">FLIES</summary>
           <div id="slot-list"></div>
-          <div id="knot-list"></div>
         </details>
       </div>
 
@@ -172,19 +173,22 @@
         <div id="daily-card"></div>
         <div class="sec-label">SPECIES LOG</div>
         <div id="journal-list"></div>
-        <div class="sec-label" style="margin-top:18px">LEGENDS OF THE CREEK</div>
-        <div id="legend-list"></div>
-        <div class="sec-label" style="margin-top:18px">ACHIEVEMENTS <span id="ach-count" class="ach-count"></span></div>
-        <div id="ach-list"></div>
-        <div class="sec-label" style="margin-top:18px">SECRETS <span id="secret-count" class="ach-count"></span></div>
-        <div id="secret-list"></div>
-        <div class="jr-record">Records persist on this device.</div>
-        <div style="text-align:center;margin-top:12px">
-          <button id="reset-journal" class="btn btn-ghost" style="font-size:12px;padding:8px 14px;color:var(--ink-soft);background:var(--paper-2);border-color:rgba(33,29,20,0.25);box-shadow:0 2px 0 rgba(33,29,20,0.2)">RESET LOG</button>
-        </div>
+        <details class="sec" id="sec-legends">
+          <summary class="sec-label">LEGENDS</summary>
+          <div id="legend-list"></div>
+        </details>
+        <details class="sec" id="sec-ach">
+          <summary class="sec-label">ACHIEVEMENTS <span id="ach-count" class="ach-count"></span></summary>
+          <div id="ach-list"></div>
+        </details>
+        <details class="sec" id="sec-secrets">
+          <summary class="sec-label">SECRETS <span id="secret-count" class="ach-count"></span></summary>
+          <div id="secret-list"></div>
+        </details>
+        <button id="reset-journal" title="Records are saved on this device">Reset log</button>
       </div>
     </div>
-    <div class="panel-credit">Imagery source: <a href="https://www.youtube.com/watch?si=_oALBPHBZAunSMOA&t=300&v=y9jRwFopiXA&feature=youtu.be" target="_blank" rel="noopener">YouTube</a>
+    <div class="panel-credit">Imagery: <a href="https://www.youtube.com/watch?si=_oALBPHBZAunSMOA&t=300&v=y9jRwFopiXA&feature=youtu.be" target="_blank" rel="noopener">YouTube</a>
       <a class="gh-link" href="https://github.com/bradmartin333/blueline" target="_blank" rel="noopener" title="Source on GitHub" aria-label="Source on GitHub">
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
           <path fill="currentColor" fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
@@ -196,7 +200,7 @@
     <div class="knot-sheet">
       <div class="knot-head">
         <div><div class="t" id="knot-title"></div><div class="s" id="knot-sub"></div></div>
-        <button class="btn" id="knot-skip">SKIP · TIE A GOOD KNOT</button>
+        <button class="btn" id="knot-skip">KEEP CURRENT KNOT</button>
       </div>
       <div id="knot-choose"></div>
       <div id="knot-play" class="hidden">
