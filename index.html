@@ -116,13 +116,16 @@
         <div id="season-section" class="hidden">
           <div class="season-slider">
             <input id="season-range" type="range" min="0" max="3" step="1" value="0" aria-label="Season">
-            <div class="season-ticks">
-              <span>Spring</span><span>Summer</span><span>Autumn</span><span>Winter</span>
+            <div class="expandable">
+              <div class="season-ticks">
+                <span>Spring</span><span>Summer</span><span>Autumn</span><span>Winter</span>
+              </div>
+              <div class="season-blurb more" id="season-blurb"></div>
             </div>
           </div>
         </div>
 
-        <div id="report">
+        <div id="report" class="expandable">
           <div class="rep-top">
             <span class="rep-phase" id="rep-phase">Morning</span>
           </div>
@@ -132,6 +135,7 @@
             <div class="rep-cell"><div class="k">WATER</div><div class="v" id="rep-water">Gin Clear</div></div>
             <div class="rep-cell"><div class="k">FEEDING</div><div class="v" id="rep-feed">Mixed</div></div>
           </div>
+          <div class="rep-blurb more" id="rep-blurb"></div>
         </div>
 
         <div id="match">

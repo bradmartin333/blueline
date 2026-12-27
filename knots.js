@@ -889,7 +889,7 @@ const KNOTS = (function () {
   svg.addEventListener('pointercancel', onUp);
   $('knot-skip').onclick = keep;
 
-  return { DEFS, CHOICES, open, isOpen: () => !!run };
+  return { DEFS, CHOICES, open };
 })();
 
 window.KNOTS = KNOTS;

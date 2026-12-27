@@ -117,6 +117,25 @@ const freshKnots = () => Object.fromEntries(LINK_ORDER.map(id => [id, autoKnot(i
 let links = freshKnots();
 let perfectKnotStreak = 0;    // hand-tied Perfects in a row, no fumbles (secret)
 
+// the rig is saved with its knots: a knot only means something on the fly it holds
+const RIG_KEY = 'bl_rig_v1';
+const saveRig = () => localStorage.setItem(RIG_KEY, JSON.stringify({ tackle, links }));
+function loadRig() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(RIG_KEY)); } catch (e) {}
+  const t = saved && saved.tackle, rig = t && A.RIGS[t.rigId];
+  const fits = rig && A.RODS[t.rodId] && Array.isArray(t.slots) && t.slots.length === rig.slots.length
+    && t.slots.every((id, i) => A.FLIES[id] && A.slotAccepts(rig.slots[i], A.FLIES[id].cat));
+  if (!fits) return;                      // nothing saved, or gear that no longer exists
+  tackle = { rodId: t.rodId, rigId: t.rigId, slots: t.slots };
+  LINK_ORDER.forEach(id => {
+    const k = saved.links && saved.links[id];
+    const kind = id.startsWith('fly') ? 'fly' : id;
+    if (k && KNOTS.CHOICES[kind].includes(k.knot) && ['perfect', 'good', 'sloppy'].includes(k.quality)) links[id] = k;
+  });
+}
+loadRig();
+
 // ?test=breakoff — the bite comes fast and the first strip breaks you off
 // (?test=knotbreak, on the bench itself, lives in knots.js)
 const FORCE_BREAKOFF = (new URLSearchParams(location.search).get('test') || '').split(',').includes('breakoff');
@@ -149,14 +168,21 @@ function saveJournal() { localStorage.setItem(LSK, JSON.stringify(journal)); }
 //  "pop-in" flashes; once decoded, swapping an <img> src is instant.
 // =========================================================
 const imgCache = new Map();   // src -> Promise of the loaded <img>
-// A failed request is retried (backing off to 8s) until it lands, so a flaky
-// connection can't leave a hole in the animation. Holding on to the <img> keeps
-// it in memory, so swapping frames never goes back to the network.
-function loadImage(src, wait = 500) {
+// A failed request is retried, backing off, so a flaky connection doesn't leave a
+// hole in the animation. Holding on to the <img> keeps it in memory, so swapping
+// frames never goes back to the network. After the last retry the game carries on
+// without the image, and the next preload of it tries again.
+const RETRY_WAITS = [500, 1000, 2000, 4000, 8000];
+function loadImage(src, tries = 0) {
   return new Promise(resolve => {
     const img = new Image();
     img.onload = () => resolve(img.decode().then(() => img, () => img));
-    img.onerror = () => setTimeout(() => resolve(loadImage(src, Math.min(8000, wait * 2))), wait);
+    img.onerror = () => {
+      if (tries < RETRY_WAITS.length) return setTimeout(() => resolve(loadImage(src, tries + 1)), RETRY_WAITS[tries]);
+      console.warn('image failed to load:', src);
+      imgCache.delete(src);
+      resolve(img);
+    };
     img.src = src;
   });
 }
@@ -530,6 +556,7 @@ function knotRisk(flyIdx) {
 // every new connection starts as a Good knot; tying by hand is opt-in (RETIE)
 function resetKnots(ids) {
   ids.forEach(id => links[id] = autoKnot(id));
+  saveRig();                              // a break-off counts even if the page closes now
 }
 
 function knotJob(id) {
@@ -614,10 +641,11 @@ function renderReport() {
   const top = Object.entries(p.feed).sort((a, b) => b[1] - a[1])[0][0];
   const feedName = { surface: 'Surface', film: 'In the film', shallow: 'Mid-column', deep: 'Down deep' }[top];
   $('rep-feed').textContent = feedName;
-  $('report').title = water.blurb + ' ' + A.HATCHES[cond.hatch].blurb;
+  $('rep-blurb').textContent = water.blurb + ' ' + A.HATCHES[cond.hatch].blurb;
 }
 
 function renderMatch() {
+  saveRig();                              // every rig or knot change redraws the match
   const e = evaluate();
   const v = $('match-verdict');
   v.textContent = e.verdict;
@@ -1686,7 +1714,7 @@ function loseFish(dramatic, knotFailed) {
       fg.classList.remove('shake');
       showLost(knotFailed ? 'Your knot gave way. The fish kept the fly.'
         : 'It bulldogged for the logjam and broke you off.', 'SNAP!');
-      releaseBtn.textContent = 'TIE ON';
+      releaseBtn.textContent = 'CAST AGAIN';
     }, 1300);
   } else {
     showLost('The hook pulled free. That\'s fishing.', 'LOST IT');
@@ -1783,12 +1811,13 @@ function renderJournal() {
     const s = A.SPECIES[id], rec = journal.species[id];
     const row = document.createElement('div');
     row.className = 'jr-species';
-    if (rec.caught) row.title = s.blurb;
+    if (rec.caught) row.classList.add('expandable');
     row.innerHTML = `
       <div class="jr-thumb ${rec.caught ? '' : 'locked'}">${rec.caught ? `<img src="${s.img}">` : '?'}</div>
       <div class="jr-info">
         <div class="jr-name ${rec.caught ? '' : 'locked'}">${rec.caught ? s.name : '???'}</div>
-        ${rec.caught ? `<div class="jr-stats">caught ${rec.count} · best ${rec.best.toFixed(1)}"</div>` : ''}
+        ${rec.caught ? `<div class="jr-stats">caught ${rec.count} · best ${rec.best.toFixed(1)}"</div>
+        <div class="jr-stats more">${s.blurb}</div>` : ''}
       </div>`;
     list.appendChild(row);
   });
@@ -2063,11 +2092,10 @@ function renderAchievements() {
   A.ACHIEVEMENTS.forEach(a => {
     const unlocked = !!journal.achievements[a.id];
     const row = document.createElement('div');
-    row.className = 'ach-badge' + (unlocked ? '' : ' locked');
+    row.className = 'ach-badge' + (unlocked ? ' expandable' : ' locked');
     row.innerHTML = `<span class="ach-icon">${unlocked ? a.icon : '🔒'}</span>
       <span class="ach-info"><span class="ach-name">${a.name}</span>
-      ${unlocked ? '' : `<span class="ach-desc">${a.desc}</span>`}</span>`;
-    row.title = a.desc;
+      <span class="ach-desc ${unlocked ? 'more' : ''}">${a.desc}</span></span>`;
     wrap.appendChild(row);
   });
 }
@@ -2146,7 +2174,7 @@ function renderSeasons() {
   sec.classList.remove('hidden');
   range.max = A.SEASON_ORDER.length - 1;
   range.value = A.SEASON_ORDER.indexOf(SEASON_ID);
-  range.title = SEASON.blurb || '';
+  $('season-blurb').textContent = SEASON.blurb || '';
   document.querySelectorAll('.season-ticks span').forEach((t, i) => t.classList.toggle('on', i === +range.value));
 }
 
@@ -2250,6 +2278,12 @@ window.addEventListener('keydown', (ev) => {
 });
 window.addEventListener('keyup', (ev) => { if (ev.code === 'KeyM') mendAutoStreak = 0; });
 
+// tap (or click) to show or hide a description
+tackleEl.addEventListener('click', (ev) => {
+  const x = ev.target.closest('.expandable');
+  if (x) x.classList.toggle('open');
+});
+
 // tabs
 document.querySelectorAll('.tab').forEach(t => {
   t.onclick = () => {
@@ -2300,8 +2334,8 @@ async function init() {
   // load alongside but don't hold up the first cast.
   preload(FISH_IMGS);
   resize();
-  await loadScene();
-  toIdle();
+  const loaded = await loadScene();
+  if (loaded) toIdle();   // if the season changed mid-load, setSeason does this
   startAmbientLife();   // rise rings + drifting birds while the scene is visible
 
   // keep the scene in step with the player's real-world time of day

@@ -49,4 +49,5 @@ every new connection starts with a good knot. open the knots panel and hit **ret
 - the faster and cleaner you tie, the better the grade: **perfect**, **good** or **sloppy**
 - hand-tied perfect knots make bites more likely
 - sloppy and weak knots are more likely to fail on a fish. a break-off or a fresh fly puts you back on a good knot
+- your rod, rig, flies and knots are saved on this device
 - the bench needs a mouse and keyboard, so touch screens stick with good knots

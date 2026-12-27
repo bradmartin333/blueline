@@ -595,6 +595,14 @@ details.sec > summary.sec-label:hover { color: var(--ink); }
 
 .season-ticks span.on { color: var(--ink); font-weight: 700; }
 
+/* descriptions tucked away until tapped */
+.expandable { cursor: pointer; }
+.expandable:not(.open) .more { display: none; }
+#report .rep-phase::after, .season-ticks span.on::after,
+.expandable .jr-name::after, .expandable .ach-name::after { content: ' ⓘ'; font-weight: 400; opacity: 0.55; }
+#report .rep-blurb { font-size: 12.5px; line-height: 1.5; color: #cabfa3; margin-top: 12px; }
+.season-blurb { font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); margin-top: 8px; }
+
 /* fly slots */
 .fly-slot {
   display: flex; align-items: center; gap: 11px; width: 100%;
