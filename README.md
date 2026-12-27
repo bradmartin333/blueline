@@ -37,7 +37,7 @@ everything else (tackle/fly selection, tabs, rig changes, retying) is mouse/clic
 
 ## knots
 
-every new connection starts with a good knot. open the knots panel and hit **retie** to tie one by hand on the knot bench: thread and wrap the line, wet it, cinch it, yank to test it and trim the tags. take too long or miss too often and it falls apart. the bar on the panel heading shows how many of your knots are perfect
+every new connection starts with a good knot. open the knots panel and hit **retie** to tie one by hand on the knot bench: thread, wrap and pull the line, wet it, cinch it, yank to test it and trim the tags. take too long or miss too often and it falls apart. the bar on the panel heading shows how many of your knots are perfect
 
 | connection | knots |
 | --- | --- |
