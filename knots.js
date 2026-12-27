@@ -1,7 +1,8 @@
 // ============================================================
 //  KNOTS — knot data + the tying minigame (mouse + keyboard)
 //  KNOTS.open(job, done) shows the bench; done() receives
-//  { knot, quality: 'perfect'|'good'|'sloppy', hand, fumbled }.
+//  { knot, quality: 'perfect'|'good'|'sloppy', hand, fumbled },
+//  or null if the player keeps the current knot.
 // ============================================================
 
 const KNOTS = (function () {
@@ -11,8 +12,13 @@ const KNOTS = (function () {
   const Y = '#e7ff8c', O = '#ff9a40';          // leader / new tippet
 
   const thread = (text, path, color, double) => ({ type: 'thread', tool: 'hand', text, path, color, double });
+  // a thread step whose end passes through a gap: [cx, cy, rx, ry] is shaded, and
+  // the end slips behind the strand on its way in ('up') or on its way out ('down')
+  const into = (gap, way, step) => Object.assign(step, { gap, way });
   // coils round a standing line: x0 = first coil, way = ±1 along x, side = starts below (1) or above (-1).
-  // extra: pitch, double (two strands), lead (ease in from the standing line)
+  // extra: pitch, double (two strands), lead (ease in from the standing line),
+  // through (a point in a loop's opening: the ends are grabbed and hauled through
+  // it, once per turn, instead of circled)
   const wrap = (text, x0, way, cy, r, side, turns, color, extra) => {
     const w = Object.assign({ type: 'wrap', tool: 'hand', text, x0, way, cy, r, side, turns, color, pitch: 26 }, extra);
     w.center = [x0 + way * turns * w.pitch / 2, cy];
@@ -21,7 +27,8 @@ const KNOTS = (function () {
   const wet = () => ({ type: 'wet', tool: 'saliva', text: 'Wet the knot: hold the mouse and rub it.' });
   const cinch = () => ({ type: 'cinch', tool: 'hand', text: 'Cinch it: pull the handle all the way to the left.' });
   const test = () => ({ type: 'test', tool: 'hand', text: 'Test it: smash the button and see if it holds.' });
-  const trim = (tag, text) => ({ type: 'trim', tool: 'nippers', text: text || 'Trim the tag end.', tag });
+  // one step for every tag end, snipped in any order
+  const trim = (text) => ({ type: 'trim', tool: 'nippers', text: text || 'Trim the tag end.' });
 
   // standing: the lines already there. tight: where the knot ends up once cinched.
   const EYE = { from: [428,225], to: [428,225], s: 0.4 };
@@ -34,9 +41,11 @@ const KNOTS = (function () {
       steps: [
         thread('Take the end through the hook eye and back.', [[350,225],[440,225],[472,238],[440,253],[375,253]], Y),
         wrap('Circle to wrap the end around the standing line 5 times.', 375, -1, 225, 28, 1, 5, Y),
-        thread('Bring the end back through the small loop by the eye.', [[245,253],[295,300],[392,298],[416,235],[408,175]], Y),
-        thread('Now tuck it back down through the big loop.', [[408,175],[368,166],[337,232],[335,345]], Y),
-        wet(), cinch(), test(), trim(0),
+        into([414, 239, 22, 12], 'up',
+          thread('Bring the end back through the small loop by the eye.', [[245,253],[295,300],[392,298],[416,235],[408,175]], Y)),
+        into([337, 276, 30, 19], 'down',
+          thread('Now tuck it back down through the big loop.', [[408,175],[368,166],[337,232],[335,345]], Y)),
+        wet(), cinch(), test(), trim(),
       ],
     }),
     davy: eyeKnot(350, {
@@ -44,8 +53,9 @@ const KNOTS = (function () {
       steps: [
         thread('Take the end through the hook eye and back.', [[350,225],[440,225],[472,238],[440,253],[375,253]], Y),
         wrap('Circle once around the standing line.', 375, -1, 225, 28, 1, 1, Y, { pitch: 34 }),
-        thread('Tuck the end up through the loop by the eye.', [[341,253],[370,308],[412,285],[412,200],[385,155]], Y),
-        wet(), cinch(), test(), trim(0),
+        into([411, 239, 22, 12], 'up',
+          thread('Tuck the end up through the loop by the eye.', [[341,253],[370,308],[412,285],[412,200],[385,155]], Y)),
+        wet(), cinch(), test(), trim(),
       ],
     }),
     loop: eyeKnot(175, {
@@ -55,10 +65,12 @@ const KNOTS = (function () {
       steps: [
         thread('Tie a loose overhand knot in the line.', [[175,225],[250,230],[285,195],[255,170],[230,200],[250,250],[290,255],[320,228],[350,225]], Y),
         thread('Take the end through the hook eye and back.', [[350,225],[440,225],[476,250],[445,288],[370,288]], Y),
-        thread('Bring the end back through the overhand knot.', [[370,288],[312,272],[272,236],[245,251],[215,253]], Y),
+        into([262, 240, 20, 17], 'up',
+          thread('Bring the end back through the overhand knot.', [[370,288],[312,272],[272,236],[245,251],[215,253]], Y)),
         wrap('Circle to wrap the standing line 4 times.', 215, -1, 225, 28, 1, 4, Y, { pitch: 24 }),
-        thread('Feed the end back through the overhand knot.', [[119,253],[180,315],[272,300],[266,225],[250,145]], Y),
-        wet(), cinch(), test(), trim(0),
+        into([266, 244, 20, 19], 'up',
+          thread('Feed the end back through the overhand knot.', [[119,253],[180,315],[272,300],[266,225],[250,145]], Y)),
+        wet(), cinch(), test(), trim(),
       ],
     }),
     clinch: {
@@ -68,8 +80,9 @@ const KNOTS = (function () {
       steps: [
         thread('Take the new tippet around the hook bend and back.', [[500,350],[620,348],[678,295],[645,255],[605,290],[560,324]], O),
         wrap('Circle to wrap the end around the tippet 5 times.', 560, -1, 350, 26, -1, 5, O),
-        thread('Pass the end through the loop at the bend.', [[430,324],[500,278],[580,285],[608,335],[615,400]], O),
-        wet(), cinch(), test(), trim(0),
+        into([598, 318, 24, 24], 'down',
+          thread('Pass the end through the loop at the bend.', [[430,324],[500,278],[580,285],[608,335],[615,400]], O)),
+        wet(), cinch(), test(), trim(),
       ],
     },
     surgeon: {
@@ -79,9 +92,9 @@ const KNOTS = (function () {
       steps: [
         thread('Lay the new tippet alongside the leader.', [[650,233],[500,233],[300,233]], O),
         thread('Fold both strands over into a loop.', [[500,227],[505,165],[420,132],[340,150],[312,215],[325,258],[355,264]], Y, true),
-        wrap('Circle to take both ends through the loop, then around through it again.', 355, 1, 227, 37, 1, 2, Y, { pitch: 38, double: true }),
+        wrap('Grab both ends and pull them through the opening, twice.', 355, 1, 227, 37, 1, 2, Y, { pitch: 38, double: true, through: [385, 180] }),
         thread('Lead both ends out of the knot.', [[431,264],[466,290],[508,278],[545,245]], Y, true),
-        wet(), cinch(), test(), trim(0, 'Trim the first tag.'), trim(1, 'Trim the second tag.'),
+        wet(), cinch(), test(), trim('Trim both tag ends.'),
       ],
     },
     blood: {
@@ -90,10 +103,12 @@ const KNOTS = (function () {
       tight: { from: [400,225], to: [400,225], s: 0.42 },
       steps: [
         wrap('Circle to wrap the leader end around the tippet 5 times.', 420, 1, 225, 28, 1, 5, Y, { lead: true }),
-        thread('Bring that end back into the middle gap.', [[550,253],[490,295],[420,262],[398,188]], Y),
+        into([404, 226, 18, 34], 'up',
+          thread('Bring that end back into the middle gap.', [[550,253],[490,295],[420,262],[398,188]], Y)),
         wrap('Now wrap the tippet end around the leader 5 times.', 380, -1, 225, 28, -1, 5, O, { lead: true }),
-        thread('Send that end through the same gap, the other way.', [[250,197],[312,148],[392,190],[402,265],[410,302]], O),
-        wet(), cinch(), test(), trim(0, 'Trim the upper tag.'), trim(1, 'Trim the lower tag.'),
+        into([398, 226, 18, 34], 'down',
+          thread('Send that end through the same gap, the other way.', [[250,197],[312,148],[392,190],[402,265],[410,302]], O)),
+        wet(), cinch(), test(), trim('Trim both tag ends.'),
       ],
     },
   };
@@ -158,11 +173,17 @@ const KNOTS = (function () {
   const TOOL_ICONS = { hand: '✋', saliva: '💧', nippers: '✂️' };
 
   // ---------------- scoring ----------------
-  const PERFECT_AT = 70, GOOD_AT = 35;           // patience left, in %
+  const PERFECT_AT = 78, GOOD_AT = 35;           // patience left, in %
   const PAR_SLACK = 3.6;                         // budget = par time × this
-  const PENALTY = { miss: 3 };
-  const parOf = (s) => s.type === 'thread' ? 2.5 : s.type === 'wrap' ? s.turns * 0.8
-    : s.type === 'trim' ? 1.2 : 2;
+  const PENALTY = { miss: 3, slip: 4 };
+  // the shaky hand: the tool wanders this far round the pointer (bench units)
+  const TREMOR = 13;
+  const GRAB = 30, SLIP = 50;     // threading: how close counts / how far off drops the line
+  // two out-of-step wobbles per axis, so the shake never settles into a rhythm
+  const tremor = (t) => [TREMOR * (0.65 * Math.sin(t / 97) + 0.35 * Math.sin(t / 41)),
+                         TREMOR * (0.65 * Math.cos(t / 131) + 0.35 * Math.sin(t / 53))];
+  const parOf = (s, def) => s.type === 'thread' ? 2.5 : s.type === 'wrap' ? s.turns * 0.8
+    : s.type === 'trim' ? 1.2 * def.final.tags.length : 2;
   const BREAK_ODDS = { perfect: 0.02, good: 0.08, sloppy: 0.35 };   // on the test pull
   const grade = (left) => left >= PERFECT_AT ? 'perfect' : left >= GOOD_AT ? 'good' : 'sloppy';
   // ?test=knotbreak makes every test pull fail
@@ -171,6 +192,7 @@ const KNOTS = (function () {
   // the cinch pull: a handle on a track under the knot, dragged right → left
   const PULL = { from: 530, to: 270, y: 408 };
   const YANK = [400, 398];       // centre of the test button
+  const EXIT = [160, -85];       // once through an opening, pull the ends out this far
 
   const NS = 'http://www.w3.org/2000/svg';
   const $ = (id) => document.getElementById(id);
@@ -279,6 +301,12 @@ const KNOTS = (function () {
       let at = run_in.length;
       chain.forEach(part => { part.pts = line.slice(at, at += part.pts.length); });
     });
+    // the stretch beside each gap that runs behind whatever it crosses
+    parts.filter(p => p.s.gap).forEach(part => {
+      const { gap, way } = part.s;
+      const j = part.pts.reduce((best, p, i) => dist(p, gap) < dist(part.pts[best], gap) ? i : best, 0);
+      part.under = way === 'up' ? [Math.max(0, j - 16), j] : [j, Math.min(part.pts.length - 1, j + 16)];
+    });
     return parts;
   }
 
@@ -341,6 +369,13 @@ const KNOTS = (function () {
     if (loose > 0) parts.forEach(part => {
       if (part.upto < 1) return;
       const s = part.s, pts = part.pts.slice(0, part.upto + 1).map(place);
+      if (part.under) {
+        const [a, b] = part.under;
+        strand(front, pts.slice(0, a + 1), s, loose);
+        if (pts.length > a + 1) strand(back, pts.slice(a, b + 1), s, loose);
+        if (pts.length > b + 1) strand(front, pts.slice(b), s, loose);
+        return;
+      }
       if (s.type !== 'wrap') return strand(front, pts, s, loose);
       // split the coil into the halves that pass behind and in front
       const isFront = (i) => Math.floor(part.t[i] * 2) % 2 === 1;
@@ -351,6 +386,13 @@ const KNOTS = (function () {
         }
       }
     });
+    // ends on their way through a loop: behind the lines going in, on top coming out
+    const h = run.haul;
+    if (h && h.at > 0) {
+      const look = { color: run.part.s.color, double: run.part.s.double };
+      strand(back, h.pts.slice(0, Math.min(h.at, h.split) + 1), look, 1);
+      if (h.at > h.split) strand(front, h.pts.slice(h.split, h.at + 1), look, 1);
+    }
     if (f > 0) {
       def.final.art.forEach(([color, d, behind]) => curve(behind ? back : front, d, color, f));
       def.final.tags.forEach(([color, a, b, c], i) => {
@@ -398,12 +440,10 @@ const KNOTS = (function () {
     run.pane = name;
   }
 
-  // job.retie: an existing knot is being replaced, so backing out changes nothing
   function open(job, done) {
     if (document.activeElement) document.activeElement.blur();
     run = { job, done, fumbled: false };
     $('knot-title').textContent = job.title;
-    $('knot-skip').textContent = job.retie ? 'KEEP CURRENT KNOT' : 'SKIP · TIE A GOOD KNOT';
     $('knot').classList.remove('hidden');
     renderChoices();
   }
@@ -416,11 +456,8 @@ const KNOTS = (function () {
     done(result);
   }
 
-  // Skip ties a Good knot — never counts as hand-tied
-  function skip() {
-    finish(run.job.retie ? null
-      : { knot: run.id || CHOICES[run.job.kind][0], quality: 'good', hand: false, fumbled: run.fumbled });
-  }
+  // backing out changes nothing
+  const keep = () => finish(null);
 
   function renderChoices() {
     $('knot-sub').textContent = run.job.sub;
@@ -442,7 +479,7 @@ const KNOTS = (function () {
   function start(id) {
     const def = DEFS[id];
     Object.assign(run, { id, def, step: 0, patience: 100,
-      parts: buildStrands(def), yanking: null, tight: 0, target: 0, cut: [], budget: def.steps.reduce((t, s) => t + parOf(s), 0) * PAR_SLACK });
+      parts: buildStrands(def), yanking: null, tight: 0, target: 0, cut: [], budget: def.steps.reduce((t, s) => t + parOf(s, def), 0) * PAR_SLACK });
     $('knot-sub').textContent = def.name.toUpperCase();
     buildScene();
     showPane('play');
@@ -453,6 +490,7 @@ const KNOTS = (function () {
       if (!run || run.pane !== 'play') return;
       const dt = Math.max(0, now - last) / 1000; last = now;
       if (!run.yanking && run.target < 1) drain(dt / run.budget * 100);
+      if (run && run.pane === 'play') aim();     // the hand shakes even when the mouse is still
       if (run && run.pane === 'play') tighten(dt);
       if (run && run.pane === 'play') run.raf = requestAnimationFrame(tick);
     })(last);
@@ -529,6 +567,7 @@ const KNOTS = (function () {
     const g = run.guideG;
     g.innerHTML = '';
     run.drag = null;
+    run.haul = null;
     run.progress = 0;
     $('knot-svg').dataset.step = run.step;
     $('knot-step').textContent = `${TOOL_ICONS[s.tool]} ${run.step + 1}/${run.def.steps.length} · ${s.text}`;
@@ -537,13 +576,19 @@ const KNOTS = (function () {
     const label = (x, y, text) => el('text', { x, y, class: 'k-label' }, g).textContent = text;
     if (s.type === 'thread' || s.type === 'wrap') run.part = run.parts.find(p => p.s === s);
     if (s.type === 'thread') {
+      if (s.gap) {
+        const [cx, cy, rx, ry] = s.gap;
+        el('ellipse', { cx, cy, rx, ry, class: 'k-opening' }, g);
+      }
       el('polyline', { points: run.part.pts.join(' '), class: 'k-guide' }, g);
       ring(run.part.pts[0], 18);
       ring(run.part.pts[run.part.pts.length - 1], 8);
+    } else if (s.through) {
+      newHaul();
     } else if (s.type === 'wrap') {
       el('circle', { cx: s.center[0], cy: s.center[1], r: 75, class: 'k-guide' }, g);
     } else if (s.type === 'trim') {
-      ring(run.def.final.tags[s.tag][3], 14);
+      run.tagRings = run.def.final.tags.map(tag => ring(tag[3], 14));
     } else if (s.type === 'test') {
       // a big arcade button
       const btn = el('g', { class: 'k-yank' }, g);
@@ -571,6 +616,52 @@ const KNOTS = (function () {
     render();
   }
 
+  // ---- pulling ends through a loop ----
+  // the route for the next pull: up behind the lines, through the opening, out
+  function newHaul() {
+    const part = run.part, s = part.s, from = part.pts[part.upto];
+    const gap = [s.through[0] + run.progress * s.pitch, s.through[1]];
+    const pts = resample(spline([from, [from[0] + 4, s.cy], gap, [gap[0] + EXIT[0], gap[1] + EXIT[1]]]));
+    run.haul = { pts, at: 0, split: pts.findIndex(p => p[1] < s.cy - 14) };
+    drawPull();
+  }
+
+  function drawPull() {
+    const g = run.guideG, { pts, at } = run.haul, s = run.part.s;
+    const loop = run.parts[run.parts.indexOf(run.part) - 1];     // the loop laid just before
+    const end = pts[pts.length - 1];
+    g.innerHTML = '';
+    el('polygon', { points: loop.pts.filter(p => p[1] < s.cy).join(' '), class: 'k-opening' }, g);
+    el('polyline', { points: pts.join(' '), class: 'k-guide' }, g);
+    el('circle', { cx: pts[at][0], cy: pts[at][1], r: 18, class: 'k-grab' }, g);
+    el('circle', { cx: end[0], cy: end[1], r: 8, class: 'k-grab' }, g);
+    el('text', { x: end[0], y: end[1] - 18, class: 'k-label' }, g).textContent =
+      `pull ${run.progress + 1} of ${s.turns}`;
+  }
+
+  // the ends are out the far side: the slack settles into one more turn
+  function hauled() {
+    const part = run.part, s = part.s;
+    part.turns = ++run.progress;
+    part.upto = run.progress >= s.turns ? part.pts.length - 1
+      : Math.max(0, part.t.findIndex(v => v > run.progress) - 1);
+    run.drag = run.haul = null;
+    run.cursor.textContent = TOOL_ICONS.hand;
+    if (run.progress >= s.turns) return nextStep();
+    AUDIO.play('strip');
+    newHaul();
+    render();
+  }
+
+  // open the hand: the ends stay where they got to
+  function letGo() {
+    const held = run.drag && run.haul;
+    run.drag = null;
+    if (!held) return;
+    run.cursor.textContent = TOOL_ICONS.hand;
+    drawPull();                               // the ring follows the ends
+  }
+
   function moveHandle() {
     const x = PULL.from - (PULL.from - PULL.to) * run.target;
     run.handle.setAttribute('transform', `translate(${x} 0)`);
@@ -592,24 +683,40 @@ const KNOTS = (function () {
     return [Math.max(0, Math.min(800, p.x)), Math.max(0, Math.min(450, p.y))];
   }
 
+  // where the tool actually is: the pointer plus the shake
+  function shaky(p) {
+    const [dx, dy] = tremor(performance.now());
+    return [p[0] + dx, p[1] + dy];
+  }
+
   function onDown(ev) {
     if (!run || run.pane !== 'play' || run.yanking || ev.button !== 0) return;
     ev.preventDefault();
-    const s = run.def.steps[run.step], p = point(ev);
+    run.raw = point(ev);
+    const s = run.def.steps[run.step], p = shaky(run.raw);
     $('knot-svg').setPointerCapture(ev.pointerId);
     if (s.type === 'trim') {
-      if (dist(p, run.def.final.tags[s.tag][3]) > 24) return mistake('miss');
-      run.cut[s.tag] = true;
+      const tags = run.def.final.tags;
+      const hit = tags.findIndex((tag, i) => !run.cut[i] && dist(p, tag[3]) <= 24);
+      if (hit < 0) return mistake('miss');
+      run.cut[hit] = true;
+      run.tagRings[hit].remove();
       render();
-      nextStep();
+      if (tags.every((_, i) => run.cut[i])) nextStep();
+      else AUDIO.play('mend');
     } else if (s.type === 'thread') {
       // grab the working end wherever it got to
       if (dist(p, run.part.pts[run.part.upto]) > 40) return mistake('miss');
       run.drag = {};
+    } else if (s.through) {
+      // take hold of the ends wherever they got to
+      if (dist(p, run.haul.pts[run.haul.at]) > 40) return mistake('miss');
+      run.drag = {};
+      run.cursor.textContent = '✊';
     } else if (s.type === 'wrap') {
       run.drag = { angle: Math.atan2(p[1] - s.center[1], p[0] - s.center[0]) };
     } else if (s.type === 'wet') {
-      run.drag = { last: p };
+      run.drag = { last: run.raw };
     } else if (s.type === 'cinch') {
       // grab the handle or anywhere on its track; missing it costs nothing
       const x = moveHandle();
@@ -623,7 +730,14 @@ const KNOTS = (function () {
 
   function onMove(ev) {
     if (!run || run.pane !== 'play') return;
-    const p = point(ev);
+    run.raw = point(ev);
+    aim();
+  }
+
+  // move the tool, and whatever it is dragging
+  function aim() {
+    if (!run.raw) return;
+    const p = shaky(run.raw);
     run.cursor.setAttribute('x', p[0]);
     run.cursor.setAttribute('y', p[1]);
     const d = run.drag;
@@ -633,11 +747,22 @@ const KNOTS = (function () {
       // the line follows as far along the path as the pointer has led it
       let next = part.upto;
       for (let i = part.upto + 1; i <= Math.min(part.pts.length - 1, part.upto + 14); i++)
-        if (dist(p, part.pts[i]) <= 36) next = i;
+        if (dist(p, part.pts[i]) <= GRAB) next = i;
+      // wander right off the guide and the line slips out of your fingers
+      if (part.pts.every(q => dist(p, q) > SLIP)) { run.drag = null; return mistake('slip'); }
       if (next === part.upto) return;
       part.upto = next;
       render();
       if (part.upto >= part.pts.length - 1) nextStep();
+    } else if (s.through) {
+      const h = run.haul;
+      let next = h.at;
+      for (let i = h.at + 1; i <= Math.min(h.pts.length - 1, h.at + 14); i++)
+        if (dist(p, h.pts[i]) <= GRAB * 1.5) next = i;
+      if (next === h.at) return;
+      h.at = next;
+      if (next >= h.pts.length - 1) return hauled();
+      render();
     } else if (s.type === 'wrap') {
       if (dist(p, s.center) < 12) return;
       const angle = Math.atan2(p[1] - s.center[1], p[0] - s.center[0]);
@@ -654,8 +779,9 @@ const KNOTS = (function () {
       render();
       if (part.turns >= s.turns) nextStep();
     } else if (s.type === 'wet') {
-      if (dist(p, place(run.def.tight.from)) <= 110) run.progress += dist(p, d.last);
-      d.last = p;
+      // only real mouse travel counts, or the shake alone would wet the knot
+      if (dist(p, place(run.def.tight.from)) <= 110) run.progress += dist(run.raw, d.last);
+      d.last = run.raw;
       const wetness = Math.min(100, run.progress / 5);
       run.wetRing.setAttribute('stroke-dasharray', `${wetness} 100`);
       run.wetRing.setAttribute('opacity', wetness ? 1 : 0);
@@ -671,7 +797,7 @@ const KNOTS = (function () {
   }
 
   function onUp() {
-    if (run) run.drag = null;       // whatever got done stays done
+    if (run && run.pane === 'play') letGo();    // whatever got done stays done
   }
 
   function snap() {
@@ -726,7 +852,7 @@ const KNOTS = (function () {
 
   const retryButtons = () => [
     ['RETRY', 'btn-cast', () => start(run.id)],
-    [run.job.retie ? 'CANCEL' : 'SKIP', 'btn-ghost', skip],
+    ['CANCEL', 'btn-ghost', keep],
   ];
   // a slip or a snap counts against this job, however many retries it takes
   function fumble() {
@@ -752,7 +878,7 @@ const KNOTS = (function () {
     if (run.pane === 'result') {
       if (['Escape', 'Enter', 'Space'].includes(ev.code))
         $('knot-result').querySelector(ev.code === 'Escape' ? 'button:last-child' : 'button').click();
-    } else if (ev.code === 'Escape') skip();
+    } else if (ev.code === 'Escape') keep();
     else if (run.pane === 'choose' && n != null && CHOICES[run.job.kind][n]) start(CHOICES[run.job.kind][n]);
   }, true);
 
@@ -761,9 +887,9 @@ const KNOTS = (function () {
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointerup', onUp);
   svg.addEventListener('pointercancel', onUp);
-  $('knot-skip').onclick = skip;
+  $('knot-skip').onclick = keep;
 
-  return { DEFS, CHOICES, open, isOpen: () => !!run };
+  return { DEFS, CHOICES, open };
 })();
 
 window.KNOTS = KNOTS;

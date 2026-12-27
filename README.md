@@ -37,7 +37,7 @@ everything else (tackle/fly selection, tabs, rig changes, retying) is mouse/clic
 
 ## knots
 
-changing flies or rigs opens the knot bench, where you tie each new connection by hand: thread and wrap the line, wet it, cinch it, yank to test it and trim the tags. take too long or miss too often and it falls apart. rolling the dice for tackle skips the bench and ties good knots for you
+every new connection starts with a good knot. open the knots panel and hit **retie** to tie one by hand on the knot bench: thread, wrap and pull the line, wet it, cinch it, yank to test it and trim the tags. take too long or miss too often and it falls apart. the bar on the panel heading shows how many of your knots are perfect
 
 | connection | knots |
 | --- | --- |
@@ -45,8 +45,9 @@ changing flies or rigs opens the knot bench, where you tie each new connection b
 | second fly, off the first hook's bend | clinch |
 | leader to tippet | double surgeon's, blood (strongest) |
 
+- your hand shakes. stray too far off the guide while threading and the line slips
 - the faster and cleaner you tie, the better the grade: **perfect**, **good** or **sloppy**
 - hand-tied perfect knots make bites more likely
-- sloppy and weak knots are more likely to fail on a fish. after a break-off you tie on again
-- use **retie** in the flies panel to replace a knot
-- the bench needs a mouse and keyboard, so touch screens get good knots automatically
+- sloppy and weak knots are more likely to fail on a fish. a break-off or a fresh fly puts you back on a good knot
+- your rod, rig, flies and knots are saved on this device
+- the bench needs a mouse and keyboard, so touch screens stick with good knots

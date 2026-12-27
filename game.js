@@ -115,8 +115,26 @@ const autoKnot = (id) => ({ knot: id === 'leader' ? 'surgeon' : id === 'bend' ? 
                             quality: 'good', hand: false });
 const freshKnots = () => Object.fromEntries(LINK_ORDER.map(id => [id, autoKnot(id)]));
 let links = freshKnots();
-let knotQueue = [];           // connections waiting to be tied
 let perfectKnotStreak = 0;    // hand-tied Perfects in a row, no fumbles (secret)
+
+// the rig is saved with its knots: a knot only means something on the fly it holds
+const RIG_KEY = 'bl_rig_v1';
+const saveRig = () => localStorage.setItem(RIG_KEY, JSON.stringify({ tackle, links }));
+function loadRig() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(RIG_KEY)); } catch (e) {}
+  const t = saved && saved.tackle, rig = t && A.RIGS[t.rigId];
+  const fits = rig && A.RODS[t.rodId] && Array.isArray(t.slots) && t.slots.length === rig.slots.length
+    && t.slots.every((id, i) => A.FLIES[id] && A.slotAccepts(rig.slots[i], A.FLIES[id].cat));
+  if (!fits) return;                      // nothing saved, or gear that no longer exists
+  tackle = { rodId: t.rodId, rigId: t.rigId, slots: t.slots };
+  LINK_ORDER.forEach(id => {
+    const k = saved.links && saved.links[id];
+    const kind = id.startsWith('fly') ? 'fly' : id;
+    if (k && KNOTS.CHOICES[kind].includes(k.knot) && ['perfect', 'good', 'sloppy'].includes(k.quality)) links[id] = k;
+  });
+}
+loadRig();
 
 // ?test=breakoff — the bite comes fast and the first strip breaks you off
 // (?test=knotbreak, on the bench itself, lives in knots.js)
@@ -149,17 +167,48 @@ function saveJournal() { localStorage.setItem(LSK, JSON.stringify(journal)); }
 //  Decoding images before they're shown is what kills the
 //  "pop-in" flashes; once decoded, swapping an <img> src is instant.
 // =========================================================
-const imgCache = new Map();   // src -> Promise that resolves once decoded/loaded
+const imgCache = new Map();   // src -> Promise of the loaded <img>
+// A failed request is retried, backing off, so a flaky connection doesn't leave a
+// hole in the animation. Holding on to the <img> keeps it in memory, so swapping
+// frames never goes back to the network. After the last retry the game carries on
+// without the image, and the next preload of it tries again.
+const RETRY_WAITS = [500, 1000, 2000, 4000, 8000];
+function loadImage(src, tries = 0) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(img.decode().then(() => img, () => img));
+    img.onerror = () => {
+      if (tries < RETRY_WAITS.length) return setTimeout(() => resolve(loadImage(src, tries + 1)), RETRY_WAITS[tries]);
+      console.warn('image failed to load:', src);
+      imgCache.delete(src);
+      resolve(img);
+    };
+    img.src = src;
+  });
+}
 function preload(paths) {
   return Promise.all(paths.map(src => {
-    if (imgCache.has(src)) return imgCache.get(src);
-    const img = new Image();
-    img.src = src;
-    const p = (img.decode ? img.decode() : Promise.reject())
-      .catch(() => new Promise(res => { img.onload = img.onerror = res; }));
-    imgCache.set(src, p);
-    return p;
+    if (!imgCache.has(src)) imgCache.set(src, loadImage(src));
+    return imgCache.get(src);
   }));
+}
+
+// CAST stays disabled until every image of the current scene is in memory
+let readyScene = null;        // the IMG set that has finished loading
+const sceneReady = () => readyScene === IMG;
+function syncCastReady() {
+  castBtn.disabled = !sceneReady();
+  castBtn.textContent = sceneReady() ? 'CAST' : 'LOADING…';
+}
+// resolves true once loaded, false if the season changed again in the meantime
+async function loadScene() {
+  const wanted = IMG;
+  syncCastReady();
+  await preload(locImageList(wanted));
+  if (IMG !== wanted) return false;
+  readyScene = wanted;
+  syncCastReady();
+  return true;
 }
 
 // two stacked <img> layers; fade the back one in, then swap roles
@@ -476,12 +525,12 @@ function evaluate() {
 
   // most actionable hint
   if (hatchFit < 0.55) note = cond.hatch === 'none'
-      ? 'No hatch — try an attractor or searching pattern.'
-      : `Fish are on ${A.HATCHES[cond.hatch].label.toLowerCase()}. Match it.`;
-  else if (depthFit < 0.5) note = 'You\'re fishing the wrong depth — see FEEDING.';
-  else if (rodFit < 0.85) note = diff > 0 ? 'Rod\'s too soft for this rig — sloppy casts.'
-      : 'Rod\'s heavy for these flies — landing hard.';
-  else note = 'Tackle suits the water. Now drift it clean.';
+      ? 'No hatch. Try an attractor.'
+      : `Match the ${A.HATCHES[cond.hatch].label.toLowerCase()}.`;
+  else if (depthFit < 0.5) note = 'Wrong depth. Check FEEDING.';
+  else if (rodFit < 0.85) note = diff > 0 ? 'Rod too soft for this rig.'
+      : 'Rod too heavy for these flies.';
+  else note = 'Drift it clean.';
 
   return { ready: true, biteMul, score, hatchFit, depthFit, rodFit, verdict, vClass, note };
 }
@@ -494,6 +543,8 @@ const activeLinks = () => twoFlies() ? LINK_ORDER : ['leader', 'fly0'];
 // the links under load when a fish eats fly `i`
 const chainFor = (i) => i === 1 ? LINK_ORDER : ['leader', 'fly0'];
 const isPerfect = (id) => links[id].hand && links[id].quality === 'perfect';
+// colour class shared by the meter and the RETIE buttons
+const knotGrade = (id) => isPerfect(id) ? 'perfect' : links[id].quality === 'sloppy' ? 'sloppy' : 'good';
 // bite-chance bonus for hand-tied Perfect knots (stacks with castLuck)
 const knotLuck = () => 1 + Math.min(0.36, 0.12 * activeLinks().filter(isPerfect).length);
 // break risk multiplier: the weakest link in the chain (1 = a Good standard knot)
@@ -502,39 +553,27 @@ function knotRisk(flyIdx) {
   return Math.max(...chainFor(flyIdx).map(id => q[links[id].quality] * KNOTS.DEFS[links[id].knot].strength));
 }
 
+// every new connection starts as a Good knot; tying by hand is opt-in (RETIE)
+function resetKnots(ids) {
+  ids.forEach(id => links[id] = autoKnot(id));
+  saveRig();                              // a break-off counts even if the page closes now
+}
+
 function knotJob(id) {
   return Object.assign({ onFail: () => { perfectKnotStreak = 0; } }, describeKnotJob(id));
 }
 
 function describeKnotJob(id) {
-  const fly = id.startsWith('fly') ? A.FLIES[tackle.slots[+id.slice(3)]] : null;
-  if (fly) return { kind: 'fly', title: 'Tie on: ' + fly.name, sub: 'TIPPET → HOOK EYE · PICK A KNOT' };
-  if (id === 'bend') return { kind: 'bend', title: 'Add a dropper tippet', sub: 'TIPPET → BEND OF THE FIRST HOOK' };
-  return { kind: 'leader', title: 'Add fresh tippet', sub: 'TIPPET → LEADER · PICK A KNOT' };
-}
-
-function queueKnots(ids) {
-  knotQueue = LINK_ORDER.filter(id => knotQueue.includes(id) || ids.includes(id));
-  runKnots();
-}
-
-function runKnots() {
-  if (KNOTS.isOpen()) return;
-  // a rig change can drop the second fly before its knots were tied
-  knotQueue = knotQueue.filter(id => activeLinks().includes(id));
-  const id = knotQueue.shift();
-  if (!id) return;
-  const done = (result) => { onTied(id, result); runKnots(); };
-  // touch screens get a Good knot
-  if (TOUCH) done(autoKnot(id));
-  else KNOTS.open(knotJob(id), done);
+  const title = 'Retie: ' + linkName(id);
+  if (id.startsWith('fly')) return { kind: 'fly', title, sub: 'TIPPET → HOOK EYE · PICK A KNOT' };
+  if (id === 'bend') return { kind: 'bend', title, sub: 'TIPPET → BEND OF THE FIRST HOOK' };
+  return { kind: 'leader', title, sub: 'TIPPET → LEADER · PICK A KNOT' };
 }
 
 // swap out a knot on purpose; cancelling keeps the old one
 function retie(id) {
   if (tackleLocked()) return;
-  KNOTS.open(Object.assign(knotJob(id), { title: 'Retie: ' + linkName(id), retie: true }),
-    (result) => { if (result) onTied(id, result); });
+  KNOTS.open(knotJob(id), (result) => { if (result) onTied(id, result); });
 }
 
 const linkName = (id) => id === 'leader' ? 'Leader → tippet' : id === 'bend' ? 'Dropper off the bend'
@@ -549,11 +588,25 @@ function renderKnots() {
     row.innerHTML = `<span><b>${linkName(id)}</b>${KNOTS.DEFS[links[id].knot].name} · ${links[id].quality}</span>`;
     const b = document.createElement('button');
     b.textContent = 'RETIE';
+    b.className = knotGrade(id);
     b.dataset.link = id;
     b.onclick = () => retie(id);
     if (!TOUCH) row.appendChild(b);
     wrap.appendChild(row);
   });
+  renderKnotMeter();
+}
+
+// the KNOTS heading's status bar: one segment per connection, filled by quality
+function renderKnotMeter() {
+  const ids = activeLinks();
+  const perfect = ids.filter(isPerfect).length;
+  const meter = $('knot-meter');
+  meter.classList.toggle('hidden', TOUCH);    // no bench on touch, so nothing to earn
+  meter.classList.toggle('maxed', perfect === ids.length);
+  meter.title = `${perfect} of ${ids.length} knots Perfect`;
+  $('knot-meter-bar').innerHTML = ids.map(id => `<i class="${knotGrade(id)}"></i>`).join('');
+  $('knot-meter-count').textContent = `${perfect}/${ids.length} ★`;
 }
 
 function onTied(id, result) {
@@ -569,11 +622,9 @@ function onTied(id, result) {
   renderMatch();
 }
 
-// a break-off takes the fly with it; the next idle moment opens the bench
+// a break-off takes the fly with it, and any hand-tied knots on that stretch
 function breakOff(flyIdx) {
-  const lost = flyIdx === 1 ? ['bend', 'fly1'] : activeLinks();
-  lost.forEach(id => links[id] = autoKnot(id));
-  knotQueue = lost.slice();
+  resetKnots(flyIdx === 1 ? ['bend', 'fly1'] : activeLinks());
 }
 
 // =========================================================
@@ -594,6 +645,7 @@ function renderReport() {
 }
 
 function renderMatch() {
+  saveRig();                              // every rig or knot change redraws the match
   const e = evaluate();
   const v = $('match-verdict');
   v.textContent = e.verdict;
@@ -672,7 +724,6 @@ function setRig(id) {
   tackleWasRolled = false;
   AUDIO.play('strip');
   updateFlyMarker();              // indicator / dry fly / foam depends on the rig
-  renderRigs(); renderSlots(); renderMatch();
   // one knot per changed fly; a new (or re-anchored) dropper needs its tippet too
   const changed = newSlots.map((f, i) => f !== old[i]);
   const ids = changed[0] ? ['fly0'] : [];
@@ -680,7 +731,8 @@ function setRig(id) {
     if (changed[0] || old.length < 2) ids.push('bend', 'fly1');
     else if (changed[1]) ids.push('fly1');
   }
-  queueKnots(ids);
+  resetKnots(ids);
+  renderRigs(); renderSlots(); renderMatch();
 }
 
 function renderSlots() {
@@ -727,14 +779,15 @@ function openPicker(i, slot) {
     const b = document.createElement('button');
     b.className = 'bin-fly' + (tackle.slots[i] === id ? ' sel' : '');
     b.innerHTML = `<div class="bf-top"><span class="bf-name">${f.name}</span>
-      <span class="bf-hatch ${matches ? 'match' : 'nomatch'}">${matches ? '✓ MATCH' : f.tag.split(' · ')[0]}</span></div>
+      ${matches ? '<span class="bf-hatch">✓ MATCH</span>' : ''}</div>
       <div class="bf-tag">${f.tag} · hook #${f.hook}</div>
       <div class="bf-note">${f.note}</div>`;
     b.onclick = () => {
       const changed = tackle.slots[i] !== id;
-      tackle.slots[i] = id; tackleWasRolled = false; AUDIO.play('mend'); closePicker(); renderSlots(); renderMatch();
+      tackle.slots[i] = id; tackleWasRolled = false; AUDIO.play('mend'); closePicker();
       // swapping the first of two flies means re-rigging the dropper off its bend
-      if (changed) queueKnots(i === 0 && twoFlies() ? ['fly0', 'bend', 'fly1'] : ['fly' + i]);
+      if (changed) resetKnots(i === 0 && twoFlies() ? ['fly0', 'bend', 'fly1'] : ['fly' + i]);
+      renderSlots(); renderMatch();
     };
     body.appendChild(b);
   });
@@ -776,7 +829,7 @@ async function randomizeTackle() {
   // flies to fit the freshly-rolled rig's slots, biased to the hatch
   tackle.slots = A.RIGS[rigId].slots.map(slot => rollFlyForSlot(slot));
 
-  links = freshKnots();           // the dice tie their own Good knots
+  links = freshKnots();
   tackleWasRolled = true;
   updateLineColor(); updateFlyMarker();
   renderRods(); renderRigs(); renderSlots(); renderMatch();
@@ -878,10 +931,10 @@ function toIdle() {
   setControls({ cast: true });
   renderMatch();
   syncTackleLock();
-  runKnots();                     // anything lost in a break-off gets re-tied now
 }
 
 function startCast() {
+  if (!sceneReady()) return;
   const e = evaluate();
   if (!e.ready) { flashNote('Tie on a fly first.'); return; }
   state = ST.CASTING;
@@ -1661,7 +1714,7 @@ function loseFish(dramatic, knotFailed) {
       fg.classList.remove('shake');
       showLost(knotFailed ? 'Your knot gave way. The fish kept the fly.'
         : 'It bulldogged for the logjam and broke you off.', 'SNAP!');
-      releaseBtn.textContent = 'TIE ON';
+      releaseBtn.textContent = 'CAST AGAIN';
     }, 1300);
   } else {
     showLost('The hook pulled free. That\'s fishing.', 'LOST IT');
@@ -1758,12 +1811,13 @@ function renderJournal() {
     const s = A.SPECIES[id], rec = journal.species[id];
     const row = document.createElement('div');
     row.className = 'jr-species';
+    if (rec.caught) row.classList.add('expandable');
     row.innerHTML = `
       <div class="jr-thumb ${rec.caught ? '' : 'locked'}">${rec.caught ? `<img src="${s.img}">` : '?'}</div>
       <div class="jr-info">
         <div class="jr-name ${rec.caught ? '' : 'locked'}">${rec.caught ? s.name : '???'}</div>
-        <div class="jr-stats">${rec.caught ? `caught ${rec.count} · best ${rec.best.toFixed(1)}"` : 'not yet landed'}</div>
-        ${rec.caught ? `<div class="jr-stats" style="opacity:.8">${s.blurb}</div>` : ''}
+        ${rec.caught ? `<div class="jr-stats">caught ${rec.count} · best ${rec.best.toFixed(1)}"</div>
+        <div class="jr-stats more">${s.blurb}</div>` : ''}
       </div>`;
     list.appendChild(row);
   });
@@ -2025,7 +2079,7 @@ function renderSecrets() {
     row.className = 'ach-badge' + (found ? '' : ' locked');
     row.innerHTML = `<span class="ach-icon">${found ? s.icon : '🕵️'}</span>
       <span class="ach-info"><span class="ach-name">${found ? s.name : '???'}</span>
-      <span class="ach-desc">${found ? s.blurb : 'Nice try!'}</span></span>`;
+      ${found ? `<span class="ach-desc">${s.blurb}</span>` : ''}</span>`;
     wrap.appendChild(row);
   });
 }
@@ -2038,10 +2092,10 @@ function renderAchievements() {
   A.ACHIEVEMENTS.forEach(a => {
     const unlocked = !!journal.achievements[a.id];
     const row = document.createElement('div');
-    row.className = 'ach-badge' + (unlocked ? '' : ' locked');
+    row.className = 'ach-badge' + (unlocked ? ' expandable' : ' locked');
     row.innerHTML = `<span class="ach-icon">${unlocked ? a.icon : '🔒'}</span>
       <span class="ach-info"><span class="ach-name">${a.name}</span>
-      <span class="ach-desc">${a.desc}</span></span>`;
+      <span class="ach-desc ${unlocked ? 'more' : ''}">${a.desc}</span></span>`;
     wrap.appendChild(row);
   });
 }
@@ -2106,7 +2160,7 @@ function renderDaily() {
       <div class="daily-head"><span>DAILY CHALLENGE</span>
         <span class="daily-streak">${streak > 0 ? '🔥 ' + streak + '-day streak' : ''}</span></div>
       <div class="daily-desc">${ch.desc}</div>
-      <div class="daily-status">${d.done ? '✓ Complete — back tomorrow for a new one' : 'Not yet — go land it'}</div>
+      ${d.done ? '<div class="daily-status">✓ Done for today</div>' : ''}
     </div>`;
 }
 
@@ -2120,8 +2174,8 @@ function renderSeasons() {
   sec.classList.remove('hidden');
   range.max = A.SEASON_ORDER.length - 1;
   range.value = A.SEASON_ORDER.indexOf(SEASON_ID);
-  $('season-name').textContent = SEASON.name;
   $('season-blurb').textContent = SEASON.blurb || '';
+  document.querySelectorAll('.season-ticks span').forEach((t, i) => t.classList.toggle('on', i === +range.value));
 }
 
 async function setSeason(id) {
@@ -2132,7 +2186,7 @@ async function setSeason(id) {
   checkAchievements({ journal });   // four-seasons may unlock here
   AUDIO.play('strip');
   AUDIO.setSeason(id);
-  await preload(locImageList(IMG));      // have the new scene decoded before showing it
+  if (!await loadScene()) return;        // have the new scene decoded before showing it
   renderSeasons();
   applyPhase();                          // refresh the hatch/report for the new season
   toIdle();                              // reset the scene to the new season
@@ -2196,15 +2250,6 @@ if (resetJournalBtn) resetJournalBtn.onclick = () => {
   AUDIO.play('strip');
 };
 
-// collapsible tackle sections — remember open/closed across reloads
-['sec-rod', 'sec-rig', 'sec-flies'].forEach(id => {
-  const d = $(id); if (!d) return;
-  const key = 'bl_' + id;
-  const saved = localStorage.getItem(key);
-  if (saved != null) d.open = saved === '1';
-  d.addEventListener('toggle', () => localStorage.setItem(key, d.open ? '1' : '0'));
-});
-
 // keyboard: space = primary action (incl. releasing the cast-timing meter)
 window.addEventListener('keydown', (ev) => {
   if (ev.code === 'Space') {
@@ -2232,6 +2277,12 @@ window.addEventListener('keydown', (ev) => {
   else if (ev.code === 'KeyR' && !reelBtn.classList.contains('hidden')) reelIn();
 });
 window.addEventListener('keyup', (ev) => { if (ev.code === 'KeyM') mendAutoStreak = 0; });
+
+// tap (or click) to show or hide a description
+tackleEl.addEventListener('click', (ev) => {
+  const x = ev.target.closest('.expandable');
+  if (x) x.classList.toggle('open');
+});
 
 // tabs
 document.querySelectorAll('.tab').forEach(t => {
@@ -2279,10 +2330,12 @@ async function init() {
   AUDIO.setMuted(pref !== '0');
   reflectMute();
 
-  // decode the active scene + fish before first paint → no pop-in flashes
-  await preload(locImageList(IMG).concat(FISH_IMGS));
+  // decode the active scene before first paint → no pop-in flashes. The fish
+  // load alongside but don't hold up the first cast.
+  preload(FISH_IMGS);
   resize();
-  toIdle();
+  const loaded = await loadScene();
+  if (loaded) toIdle();   // if the season changed mid-load, setSeason does this
   startAmbientLife();   // rise rings + drifting birds while the scene is visible
 
   // keep the scene in step with the player's real-world time of day
