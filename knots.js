@@ -12,6 +12,9 @@ const KNOTS = (function () {
   const Y = '#e7ff8c', O = '#ff9a40';          // leader / new tippet
 
   const thread = (text, path, color, double) => ({ type: 'thread', tool: 'hand', text, path, color, double });
+  // a thread step whose end passes through a gap: [cx, cy, rx, ry] is shaded, and
+  // the end slips behind the strand on its way in ('up') or on its way out ('down')
+  const into = (gap, way, step) => Object.assign(step, { gap, way });
   // coils round a standing line: x0 = first coil, way = ±1 along x, side = starts below (1) or above (-1).
   // extra: pitch, double (two strands), lead (ease in from the standing line),
   // through (a point in a loop's opening: the ends are grabbed and hauled through
@@ -38,8 +41,10 @@ const KNOTS = (function () {
       steps: [
         thread('Take the end through the hook eye and back.', [[350,225],[440,225],[472,238],[440,253],[375,253]], Y),
         wrap('Circle to wrap the end around the standing line 5 times.', 375, -1, 225, 28, 1, 5, Y),
-        thread('Bring the end back through the small loop by the eye.', [[245,253],[295,300],[392,298],[416,235],[408,175]], Y),
-        thread('Now tuck it back down through the big loop.', [[408,175],[368,166],[337,232],[335,345]], Y),
+        into([414, 239, 22, 12], 'up',
+          thread('Bring the end back through the small loop by the eye.', [[245,253],[295,300],[392,298],[416,235],[408,175]], Y)),
+        into([337, 276, 30, 19], 'down',
+          thread('Now tuck it back down through the big loop.', [[408,175],[368,166],[337,232],[335,345]], Y)),
         wet(), cinch(), test(), trim(),
       ],
     }),
@@ -48,7 +53,8 @@ const KNOTS = (function () {
       steps: [
         thread('Take the end through the hook eye and back.', [[350,225],[440,225],[472,238],[440,253],[375,253]], Y),
         wrap('Circle once around the standing line.', 375, -1, 225, 28, 1, 1, Y, { pitch: 34 }),
-        thread('Tuck the end up through the loop by the eye.', [[341,253],[370,308],[412,285],[412,200],[385,155]], Y),
+        into([411, 239, 22, 12], 'up',
+          thread('Tuck the end up through the loop by the eye.', [[341,253],[370,308],[412,285],[412,200],[385,155]], Y)),
         wet(), cinch(), test(), trim(),
       ],
     }),
@@ -59,9 +65,11 @@ const KNOTS = (function () {
       steps: [
         thread('Tie a loose overhand knot in the line.', [[175,225],[250,230],[285,195],[255,170],[230,200],[250,250],[290,255],[320,228],[350,225]], Y),
         thread('Take the end through the hook eye and back.', [[350,225],[440,225],[476,250],[445,288],[370,288]], Y),
-        thread('Bring the end back through the overhand knot.', [[370,288],[312,272],[272,236],[245,251],[215,253]], Y),
+        into([262, 240, 20, 17], 'up',
+          thread('Bring the end back through the overhand knot.', [[370,288],[312,272],[272,236],[245,251],[215,253]], Y)),
         wrap('Circle to wrap the standing line 4 times.', 215, -1, 225, 28, 1, 4, Y, { pitch: 24 }),
-        thread('Feed the end back through the overhand knot.', [[119,253],[180,315],[272,300],[266,225],[250,145]], Y),
+        into([266, 244, 20, 19], 'up',
+          thread('Feed the end back through the overhand knot.', [[119,253],[180,315],[272,300],[266,225],[250,145]], Y)),
         wet(), cinch(), test(), trim(),
       ],
     }),
@@ -72,7 +80,8 @@ const KNOTS = (function () {
       steps: [
         thread('Take the new tippet around the hook bend and back.', [[500,350],[620,348],[678,295],[645,255],[605,290],[560,324]], O),
         wrap('Circle to wrap the end around the tippet 5 times.', 560, -1, 350, 26, -1, 5, O),
-        thread('Pass the end through the loop at the bend.', [[430,324],[500,278],[580,285],[608,335],[615,400]], O),
+        into([598, 318, 24, 24], 'down',
+          thread('Pass the end through the loop at the bend.', [[430,324],[500,278],[580,285],[608,335],[615,400]], O)),
         wet(), cinch(), test(), trim(),
       ],
     },
@@ -94,9 +103,11 @@ const KNOTS = (function () {
       tight: { from: [400,225], to: [400,225], s: 0.42 },
       steps: [
         wrap('Circle to wrap the leader end around the tippet 5 times.', 420, 1, 225, 28, 1, 5, Y, { lead: true }),
-        thread('Bring that end back into the middle gap.', [[550,253],[490,295],[420,262],[398,188]], Y),
+        into([404, 226, 18, 34], 'up',
+          thread('Bring that end back into the middle gap.', [[550,253],[490,295],[420,262],[398,188]], Y)),
         wrap('Now wrap the tippet end around the leader 5 times.', 380, -1, 225, 28, -1, 5, O, { lead: true }),
-        thread('Send that end through the same gap, the other way.', [[250,197],[312,148],[392,190],[402,265],[410,302]], O),
+        into([398, 226, 18, 34], 'down',
+          thread('Send that end through the same gap, the other way.', [[250,197],[312,148],[392,190],[402,265],[410,302]], O)),
         wet(), cinch(), test(), trim('Trim both tag ends.'),
       ],
     },
@@ -290,6 +301,12 @@ const KNOTS = (function () {
       let at = run_in.length;
       chain.forEach(part => { part.pts = line.slice(at, at += part.pts.length); });
     });
+    // the stretch beside each gap that runs behind whatever it crosses
+    parts.filter(p => p.s.gap).forEach(part => {
+      const { gap, way } = part.s;
+      const j = part.pts.reduce((best, p, i) => dist(p, gap) < dist(part.pts[best], gap) ? i : best, 0);
+      part.under = way === 'up' ? [Math.max(0, j - 16), j] : [j, Math.min(part.pts.length - 1, j + 16)];
+    });
     return parts;
   }
 
@@ -352,6 +369,13 @@ const KNOTS = (function () {
     if (loose > 0) parts.forEach(part => {
       if (part.upto < 1) return;
       const s = part.s, pts = part.pts.slice(0, part.upto + 1).map(place);
+      if (part.under) {
+        const [a, b] = part.under;
+        strand(front, pts.slice(0, a + 1), s, loose);
+        if (pts.length > a + 1) strand(back, pts.slice(a, b + 1), s, loose);
+        if (pts.length > b + 1) strand(front, pts.slice(b), s, loose);
+        return;
+      }
       if (s.type !== 'wrap') return strand(front, pts, s, loose);
       // split the coil into the halves that pass behind and in front
       const isFront = (i) => Math.floor(part.t[i] * 2) % 2 === 1;
@@ -552,6 +576,10 @@ const KNOTS = (function () {
     const label = (x, y, text) => el('text', { x, y, class: 'k-label' }, g).textContent = text;
     if (s.type === 'thread' || s.type === 'wrap') run.part = run.parts.find(p => p.s === s);
     if (s.type === 'thread') {
+      if (s.gap) {
+        const [cx, cy, rx, ry] = s.gap;
+        el('ellipse', { cx, cy, rx, ry, class: 'k-opening' }, g);
+      }
       el('polyline', { points: run.part.pts.join(' '), class: 'k-guide' }, g);
       ring(run.part.pts[0], 18);
       ring(run.part.pts[run.part.pts.length - 1], 8);

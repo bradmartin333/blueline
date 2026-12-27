@@ -965,8 +965,8 @@ details.sec > summary.sec-label:hover { color: var(--ink); }
 .k-yank-text { fill: #fff; font: 800 24px var(--font-display); letter-spacing: 0.06em; text-anchor: middle; dominant-baseline: central; }
 #knot-svg .k-wet { stroke: #6fc3ff; stroke-width: 6; }
 /* the gap in a loop that the ends have to go through */
-.k-opening { fill: #6fc3ff; fill-opacity: 0.22; animation: k-opening 1.4s ease-in-out infinite alternate; }
-@keyframes k-opening { to { fill-opacity: 0.08; } }
+.k-opening { fill: #6fc3ff; fill-opacity: 0.45; animation: k-opening 1.4s ease-in-out infinite alternate; }
+@keyframes k-opening { to { fill-opacity: 0.2; } }
 #knot-svg .k-grab { stroke: #fff; stroke-width: 2; stroke-dasharray: 6 6; }
 .k-label { fill: #fff; font: 14px var(--font-mono); text-anchor: middle; }
 .k-cursor { font-size: 34px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
