@@ -160,9 +160,15 @@ const KNOTS = (function () {
   const TOOL_ICONS = { hand: '✋', saliva: '💧', nippers: '✂️' };
 
   // ---------------- scoring ----------------
-  const PERFECT_AT = 70, GOOD_AT = 35;           // patience left, in %
+  const PERFECT_AT = 78, GOOD_AT = 35;           // patience left, in %
   const PAR_SLACK = 3.6;                         // budget = par time × this
-  const PENALTY = { miss: 3 };
+  const PENALTY = { miss: 3, slip: 4 };
+  // the shaky hand: the tool wanders this far round the pointer (bench units)
+  const TREMOR = 13;
+  const GRAB = 30, SLIP = 50;     // threading: how close counts / how far off drops the line
+  // two out-of-step wobbles per axis, so the shake never settles into a rhythm
+  const tremor = (t) => [TREMOR * (0.65 * Math.sin(t / 97) + 0.35 * Math.sin(t / 41)),
+                         TREMOR * (0.65 * Math.cos(t / 131) + 0.35 * Math.sin(t / 53))];
   const parOf = (s, def) => s.type === 'thread' ? 2.5 : s.type === 'wrap' ? s.turns * 0.8
     : s.type === 'trim' ? 1.2 * def.final.tags.length : 2;
   const BREAK_ODDS = { perfect: 0.02, good: 0.08, sloppy: 0.35 };   // on the test pull
@@ -450,6 +456,7 @@ const KNOTS = (function () {
       if (!run || run.pane !== 'play') return;
       const dt = Math.max(0, now - last) / 1000; last = now;
       if (!run.yanking && run.target < 1) drain(dt / run.budget * 100);
+      if (run && run.pane === 'play') aim();     // the hand shakes even when the mouse is still
       if (run && run.pane === 'play') tighten(dt);
       if (run && run.pane === 'play') run.raf = requestAnimationFrame(tick);
     })(last);
@@ -589,10 +596,17 @@ const KNOTS = (function () {
     return [Math.max(0, Math.min(800, p.x)), Math.max(0, Math.min(450, p.y))];
   }
 
+  // where the tool actually is: the pointer plus the shake
+  function shaky(p) {
+    const [dx, dy] = tremor(performance.now());
+    return [p[0] + dx, p[1] + dy];
+  }
+
   function onDown(ev) {
     if (!run || run.pane !== 'play' || run.yanking || ev.button !== 0) return;
     ev.preventDefault();
-    const s = run.def.steps[run.step], p = point(ev);
+    run.raw = point(ev);
+    const s = run.def.steps[run.step], p = shaky(run.raw);
     $('knot-svg').setPointerCapture(ev.pointerId);
     if (s.type === 'trim') {
       const tags = run.def.final.tags;
@@ -610,7 +624,7 @@ const KNOTS = (function () {
     } else if (s.type === 'wrap') {
       run.drag = { angle: Math.atan2(p[1] - s.center[1], p[0] - s.center[0]) };
     } else if (s.type === 'wet') {
-      run.drag = { last: p };
+      run.drag = { last: run.raw };
     } else if (s.type === 'cinch') {
       // grab the handle or anywhere on its track; missing it costs nothing
       const x = moveHandle();
@@ -624,7 +638,14 @@ const KNOTS = (function () {
 
   function onMove(ev) {
     if (!run || run.pane !== 'play') return;
-    const p = point(ev);
+    run.raw = point(ev);
+    aim();
+  }
+
+  // move the tool, and whatever it is dragging
+  function aim() {
+    if (!run.raw) return;
+    const p = shaky(run.raw);
     run.cursor.setAttribute('x', p[0]);
     run.cursor.setAttribute('y', p[1]);
     const d = run.drag;
@@ -634,7 +655,9 @@ const KNOTS = (function () {
       // the line follows as far along the path as the pointer has led it
       let next = part.upto;
       for (let i = part.upto + 1; i <= Math.min(part.pts.length - 1, part.upto + 14); i++)
-        if (dist(p, part.pts[i]) <= 36) next = i;
+        if (dist(p, part.pts[i]) <= GRAB) next = i;
+      // wander right off the guide and the line slips out of your fingers
+      if (part.pts.every(q => dist(p, q) > SLIP)) { run.drag = null; return mistake('slip'); }
       if (next === part.upto) return;
       part.upto = next;
       render();
@@ -655,8 +678,9 @@ const KNOTS = (function () {
       render();
       if (part.turns >= s.turns) nextStep();
     } else if (s.type === 'wet') {
-      if (dist(p, place(run.def.tight.from)) <= 110) run.progress += dist(p, d.last);
-      d.last = p;
+      // only real mouse travel counts, or the shake alone would wet the knot
+      if (dist(p, place(run.def.tight.from)) <= 110) run.progress += dist(run.raw, d.last);
+      d.last = run.raw;
       const wetness = Math.min(100, run.progress / 5);
       run.wetRing.setAttribute('stroke-dasharray', `${wetness} 100`);
       run.wetRing.setAttribute('opacity', wetness ? 1 : 0);

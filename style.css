@@ -474,14 +474,15 @@ button { font-family: var(--font-display); cursor: pointer; }
 .tabs {
   flex: 0 0 auto; display: flex;
   background: var(--paper-3); border-bottom: var(--hair-strong);
-  align-items: center;
+  align-items: stretch;
 }
 .tab {
   flex: 1; padding: 11px 0; background: transparent; border: none;
   font-family: var(--font-display); font-weight: 700; font-size: 13px; letter-spacing: 0.14em;
-  color: var(--ink-soft); border-bottom: 3px solid transparent;
+  color: var(--ink-soft);
 }
-.tab.active { color: var(--ink); background: var(--paper); border-bottom-color: var(--rust); }
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--paper); background: var(--ink); }
 
 .panel-close-btn {
   background: transparent; border: none; color: var(--ink-soft);
@@ -655,7 +656,7 @@ details.sec > summary.sec-label:hover { color: var(--ink); }
 #reset-journal { display: block; margin: 24px auto 0; background: none; border: none; font-size: 12px; color: var(--ink-faint); text-decoration: underline; }
 #reset-journal:hover { color: var(--bad); }
 
-.panel-credit { text-align: center; font-family: var(--font-mono); font-size: 10px; color: var(--ink-faint); padding: 8px 12px 10px; letter-spacing: 0.06em; }
+.panel-credit { text-align: center; font-family: var(--font-mono); font-size: 10px; color: var(--ink-faint); padding: 8px 12px 10px; letter-spacing: 0.06em; border-top: var(--hair-strong); }
 .panel-credit a { color: var(--ink-soft); text-decoration: underline; }
 .panel-credit a.gh-link { display: inline-flex; vertical-align: middle; text-decoration: none; margin-left: 6px; opacity: 0.75; transition: opacity 0.15s, color 0.15s; }
 .panel-credit a.gh-link:hover { opacity: 1; color: var(--ink); }

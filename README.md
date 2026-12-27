@@ -45,6 +45,7 @@ every new connection starts with a good knot. open the knots panel and hit **ret
 | second fly, off the first hook's bend | clinch |
 | leader to tippet | double surgeon's, blood (strongest) |
 
+- your hand shakes. stray too far off the guide while threading and the line slips
 - the faster and cleaner you tie, the better the grade: **perfect**, **good** or **sloppy**
 - hand-tied perfect knots make bites more likely
 - sloppy and weak knots are more likely to fail on a fish. a break-off or a fresh fly puts you back on a good knot

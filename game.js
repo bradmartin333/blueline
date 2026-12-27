@@ -2222,15 +2222,6 @@ if (resetJournalBtn) resetJournalBtn.onclick = () => {
   AUDIO.play('strip');
 };
 
-// collapsible tackle sections — remember open/closed across reloads
-['sec-knots', 'sec-rod', 'sec-rig', 'sec-flies', 'sec-legends', 'sec-ach', 'sec-secrets'].forEach(id => {
-  const d = $(id); if (!d) return;
-  const key = 'bl_' + id;
-  const saved = localStorage.getItem(key);
-  if (saved != null) d.open = saved === '1';
-  d.addEventListener('toggle', () => localStorage.setItem(key, d.open ? '1' : '0'));
-});
-
 // keyboard: space = primary action (incl. releasing the cast-timing meter)
 window.addEventListener('keydown', (ev) => {
   if (ev.code === 'Space') {
